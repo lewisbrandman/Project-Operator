@@ -18,7 +18,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="login">
       <form action={signIn} className="login-card">
         <div>
-          <div className="wordmark">Operator</div>
+          <div className="wordmark">[operator]</div>
           <h1 className="display" style={{ marginTop: 18 }}>
             Run the business
             <br />

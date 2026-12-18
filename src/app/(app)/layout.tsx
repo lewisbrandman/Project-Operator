@@ -14,8 +14,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="shell">
       <header className="topbar">
-        <Link href="/trading" className="wordmark">
-          Operator
+        <Link href="/trading" className="wordmark" aria-label="Operator, home">
+          [operator]
         </Link>
         <div className="topbar-right">
           {session.isDemoBrand && <span className="demo-tag">Demo data</span>}
