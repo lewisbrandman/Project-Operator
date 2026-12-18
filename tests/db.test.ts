@@ -1,0 +1,182 @@
+import { existsSync } from "node:fs";
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+/**
+ * End-to-end against a real Postgres: Shopify bulk lines are ingested, a
+ * replenishment run is planned from them, a person edits and approves it,
+ * and the action writer turns it into transfers exactly once.
+ *
+ * Needs TEST_DATABASE_URL (in .env.local or the environment). The database is wiped.
+ */
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+const url = process.env.TEST_DATABASE_URL;
+
+describe.skipIf(!url)("database flow", () => {
+  let db: typeof import("@/lib/db");
+  let brandId: string;
+  let userId: string;
+  const ids: Record<string, string> = {};
+
+  beforeAll(async () => {
+    const admin = new Client({ connectionString: url });
+    await admin.connect();
+    await admin.query("drop schema public cascade; create schema public;");
+    await admin.end();
+    process.env.DATABASE_URL = url;
+    const { migrate } = await import("../scripts/migrate");
+    await migrate(url, () => {});
+    db = await import("@/lib/db");
+    brandId = (await db.queryOne<{ id: string }>(`insert into brands (name) values ('Test brand') returning id`))!.id;
+    userId = (await db.queryOne<{ id: string }>(
+      `insert into users (email, name, password_hash) values ('t@test.dev', 'Tester', 'x') returning id`,
+    ))!.id;
+    for (const [key, name, kind, gid] of [
+      ["wh", "Warehouse", "warehouse", "gid://shopify/Location/1"],
+      ["s1", "Flagship", "store", "gid://shopify/Location/2"],
+      ["s2", "Mall", "store", "gid://shopify/Location/3"],
+    ] as const) {
+      ids[key] = (await db.queryOne<{ id: string }>(
+        `insert into locations (brand_id, shopify_id, name, kind) values ($1, $2, $3, $4) returning id`,
+        [brandId, gid, name, kind],
+      ))!.id;
+    }
+  });
+
+  afterAll(async () => {
+    await db?.closePool();
+  });
+
+  async function* lines(items: Record<string, unknown>[]) {
+    for (const item of items) yield item;
+  }
+
+  it("ingests products, stock and orders from bulk lines", async () => {
+    const { ingestInventory, ingestOrders, ingestProducts } = await import("@/lib/shopify/ingest");
+    const sizes = ["S", "M", "L"];
+    const productLines = [
+      { id: "gid://shopify/Product/10", title: "Crew Tee", productType: "Tees", tags: ["FW26"], status: "ACTIVE" },
+      ...sizes.map((size, i) => ({
+        id: `gid://shopify/ProductVariant/${100 + i}`,
+        __parentId: "gid://shopify/Product/10",
+        sku: `TEE-${size}`,
+        price: "50.00",
+        selectedOptions: [
+          { name: "Color", value: "Navy" },
+          { name: "Size", value: size },
+        ],
+        inventoryItem: { id: `gid://shopify/InventoryItem/${200 + i}`, unitCost: { amount: "15" } },
+      })),
+    ];
+    expect(await ingestProducts(brandId, lines(productLines))).toEqual({ products: 1, variants: 3 });
+
+    const levelLines = sizes.flatMap((_, i) => [
+      { id: `gid://shopify/InventoryItem/${200 + i}`, variant: { id: `gid://shopify/ProductVariant/${100 + i}` } },
+      {
+        id: `gid://shopify/InventoryLevel/${300 + i}`,
+        __parentId: `gid://shopify/InventoryItem/${200 + i}`,
+        location: { id: "gid://shopify/Location/1" },
+        quantities: [{ name: "available", quantity: 50 }],
+      },
+      {
+        id: `gid://shopify/InventoryLevel/${400 + i}`,
+        __parentId: `gid://shopify/InventoryItem/${200 + i}`,
+        location: { id: "gid://shopify/Location/2" },
+        quantities: [{ name: "available", quantity: 1 }],
+      },
+      {
+        id: `gid://shopify/InventoryLevel/${500 + i}`,
+        __parentId: `gid://shopify/InventoryItem/${200 + i}`,
+        location: { id: "gid://shopify/Location/999" }, // a location Operator hasn't synced
+        quantities: [{ name: "available", quantity: 9 }],
+      },
+    ]);
+    expect(await ingestInventory(brandId, lines(levelLines))).toEqual({ levels: 6, skipped: 3 });
+
+    // Two units of each size a week at the flagship for the last eight full weeks.
+    const monday = new Date();
+    monday.setUTCHours(12, 0, 0, 0);
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const orderLines: Record<string, unknown>[] = [];
+    for (let week = 1; week <= 8; week++) {
+      const day = new Date(monday.getTime() - week * 7 * 86400000 + 2 * 86400000);
+      const orderId = `gid://shopify/Order/${1000 + week}`;
+      orderLines.push({ id: orderId, name: `#${week}`, createdAt: day.toISOString(), sourceName: "pos", retailLocation: { id: "gid://shopify/Location/2" } });
+      sizes.forEach((_, i) =>
+        orderLines.push({
+          id: `gid://shopify/LineItem/${week * 10 + i}`,
+          __parentId: orderId,
+          quantity: 2,
+          currentQuantity: 2,
+          variant: { id: `gid://shopify/ProductVariant/${100 + i}` },
+          discountedTotalSet: { shopMoney: { amount: "100.00" } },
+        }),
+      );
+    }
+    expect(await ingestOrders(brandId, lines(orderLines))).toEqual({ orders: 8, lines: 24 });
+    const pos = await db.queryOne<{ n: number }>(`select count(*)::int as n from orders where channel = 'pos' and location_id = $1`, [ids.s1]);
+    expect(pos!.n).toBe(8);
+
+    // Re-ingesting is idempotent.
+    await ingestOrders(brandId, lines(orderLines));
+    expect((await db.queryOne<{ n: number }>(`select count(*)::int as n from order_lines`))!.n).toBe(24);
+  });
+
+  it("plans, edits and approves a replenishment run, writing each transfer once", async () => {
+    const { approveRun, createReplenishmentRun, updateLine } = await import("@/lib/allocation/runs");
+    const { runJobs } = await import("@/lib/jobs");
+    const { jobHandlers } = await import("@/lib/handlers");
+
+    const runId = await createReplenishmentRun(brandId, userId);
+    const planned = await db.query<{ id: string; to_location_id: string; proposed_qty: number; reason: string }>(
+      `select id, to_location_id, proposed_qty, reason from allocation_lines where run_id = $1 order by proposed_qty desc`,
+      [runId],
+    );
+    // Only the flagship carries the tee; each size sells 2 a week with 1 on hand.
+    expect(planned).toHaveLength(3);
+    expect(planned.every((l) => l.to_location_id === ids.s1)).toBe(true);
+    expect(planned[0]!.reason).toMatch(/^Sells 2\/wk/);
+
+    await updateLine(brandId, userId, planned[2]!.id, { approvedQty: 0, editReason: "Store is refitting" });
+    await updateLine(brandId, userId, planned[1]!.id, { approvedQty: 4, editReason: null });
+
+    const result = await approveRun(brandId, userId, runId);
+    expect(result).toEqual({ transfers: 1, lines: 2 });
+    await expect(approveRun(brandId, userId, runId)).rejects.toThrow(/already decided/);
+
+    const action = await db.queryOne<{ payload: { transfer: { originLocationId: string; destinationLocationId: string; lineItems: { quantity: number }[] } } }>(
+      `select payload from actions where subject = $1`,
+      [`allocation_run:${runId}`],
+    );
+    expect(action!.payload.transfer.originLocationId).toBe("gid://shopify/Location/1");
+    expect(action!.payload.transfer.destinationLocationId).toBe("gid://shopify/Location/2");
+    expect(action!.payload.transfer.lineItems.map((l) => l.quantity).sort()).toEqual([4, planned[0]!.proposed_qty].sort());
+
+    // No Shopify store is connected, so the writer records the transfer without sending it.
+    const ran = await runJobs(jobHandlers);
+    expect(ran.filter((r) => r.kind === "action.execute")).toEqual([expect.objectContaining({ ok: true })]);
+    const run = await db.queryOne<{ status: string }>(`select status from allocation_runs where id = $1`, [runId]);
+    expect(run!.status).toBe("sent");
+    const audit = await db.query<{ action: string }>(`select action from audit_log where subject = $1 order by id`, [`allocation_run:${runId}`]);
+    expect(audit.map((a) => a.action)).toEqual([
+      "allocation.replenishment.created",
+      "allocation.line.edited",
+      "allocation.line.edited",
+      "allocation.run.approved",
+      "shopify.transfer.create.skipped",
+    ]);
+  });
+
+  it("retries a failing job with backoff and gives up after its attempts", async () => {
+    const { enqueueJob, runJobs } = await import("@/lib/jobs");
+    const id = await enqueueJob("test.fail", {}, { maxAttempts: 2 });
+    const boom = { "test.fail": async () => { throw new Error("boom"); } };
+    await runJobs(boom);
+    let job = await db.queryOne<{ status: string; attempts: number; last_error: string }>(`select status, attempts, last_error from jobs where id = $1`, [id]);
+    expect(job).toMatchObject({ status: "queued", attempts: 1, last_error: "boom" });
+    await db.query(`update jobs set run_at = now() where id = $1`, [id]);
+    await runJobs(boom);
+    job = await db.queryOne(`select status, attempts, last_error from jobs where id = $1`, [id]);
+    expect(job).toMatchObject({ status: "failed", attempts: 2 });
+  });
+});

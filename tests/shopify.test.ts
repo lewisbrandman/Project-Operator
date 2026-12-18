@@ -1,0 +1,132 @@
+import { createHmac } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { decryptSecret, encryptSecret, hashPassword, safeEqual, verifyPassword } from "@/lib/crypto";
+import { normalizeShopDomain } from "@/lib/shopify/config";
+import {
+  classifyChannel,
+  classifyLocation,
+  gidType,
+  mapInventoryLevel,
+  mapOrderLine,
+  mapProduct,
+  mapVariant,
+  parseSeason,
+  splitOptions,
+} from "@/lib/shopify/mappers";
+import { verifyCallbackHmac } from "@/lib/shopify/oauth";
+import { verifyWebhookHmac } from "@/lib/shopify/webhooks";
+
+const SECRET = "test-secret";
+
+describe("OAuth callback hmac", () => {
+  it("accepts Shopify's signature over the sorted parameters and rejects tampering", () => {
+    const params = new URLSearchParams({ code: "abc", shop: "brand.myshopify.com", state: "s1", timestamp: "1700000000" });
+    const message = "code=abc&shop=brand.myshopify.com&state=s1&timestamp=1700000000";
+    params.set("hmac", createHmac("sha256", SECRET).update(message).digest("hex"));
+    expect(verifyCallbackHmac(params, SECRET)).toBe(true);
+    params.set("shop", "evil.myshopify.com");
+    expect(verifyCallbackHmac(params, SECRET)).toBe(false);
+    expect(verifyCallbackHmac(new URLSearchParams({ shop: "x" }), SECRET)).toBe(false);
+  });
+});
+
+describe("webhook hmac", () => {
+  it("checks the base64 signature of the raw body", () => {
+    const body = JSON.stringify({ id: 1 });
+    const header = createHmac("sha256", SECRET).update(body).digest("base64");
+    expect(verifyWebhookHmac(body, header, SECRET)).toBe(true);
+    expect(verifyWebhookHmac(body + " ", header, SECRET)).toBe(false);
+    expect(verifyWebhookHmac(body, null, SECRET)).toBe(false);
+  });
+});
+
+describe("crypto", () => {
+  it("round-trips encrypted secrets and rejects a wrong key", () => {
+    const key = Buffer.alloc(32, 7);
+    const sealed = encryptSecret("shpat_token", key);
+    expect(sealed).not.toContain("shpat_token");
+    expect(decryptSecret(sealed, key)).toBe("shpat_token");
+    expect(() => decryptSecret(sealed, Buffer.alloc(32, 8))).toThrow();
+  });
+
+  it("hashes and verifies passwords", async () => {
+    const hash = await hashPassword("correct horse");
+    expect(await verifyPassword("correct horse", hash)).toBe(true);
+    expect(await verifyPassword("wrong", hash)).toBe(false);
+    expect(safeEqual("a", "ab")).toBe(false);
+  });
+});
+
+describe("shop domains", () => {
+  it("normalises what people type", () => {
+    expect(normalizeShopDomain("Brand")).toBe("brand.myshopify.com");
+    expect(normalizeShopDomain("https://brand.myshopify.com/admin")).toBe("brand.myshopify.com");
+    expect(normalizeShopDomain("brand.com")).toBeNull();
+    expect(normalizeShopDomain("bad domain")).toBeNull();
+  });
+});
+
+describe("mappers", () => {
+  it("reads gid types and seasons", () => {
+    expect(gidType("gid://shopify/ProductVariant/1")).toBe("ProductVariant");
+    expect(gidType(42)).toBeNull();
+    expect(parseSeason(["new", "FW26"])).toBe("FW26");
+    expect(parseSeason(["SS 2027"])).toBe("SS27");
+    expect(parseSeason(["Spring 2026"])).toBe("Spring 2026");
+    expect(parseSeason(["sale"])).toBeNull();
+  });
+
+  it("splits colour and size options", () => {
+    expect(splitOptions([{ name: "Color", value: "Navy" }, { name: "Size", value: "M" }])).toEqual({ color: "Navy", size: "M" });
+    expect(splitOptions([{ name: "Colour", value: "Sand" }])).toEqual({ color: "Sand", size: "One size" });
+  });
+
+  it("maps products and variants from bulk lines", () => {
+    const product = mapProduct({ id: "gid://shopify/Product/1", title: "Tee", productType: "Tees", tags: ["FW26"], status: "ACTIVE" });
+    expect(product).toMatchObject({ category: "Tees", season: "FW26", tags: ["FW26"] });
+    const variant = mapVariant({
+      id: "gid://shopify/ProductVariant/2",
+      __parentId: "gid://shopify/Product/1",
+      sku: "T-1",
+      price: "58.00",
+      selectedOptions: [{ name: "Size", value: "L" }],
+      inventoryItem: { id: "gid://shopify/InventoryItem/3", unitCost: { amount: "18.5" } },
+    });
+    expect(variant).toMatchObject({ product_shopify_id: "gid://shopify/Product/1", size: "L", price: 58, unit_cost: 18.5 });
+  });
+
+  it("maps inventory quantities by name", () => {
+    const level = mapInventoryLevel({
+      id: "gid://shopify/InventoryLevel/9",
+      __parentId: "gid://shopify/InventoryItem/3",
+      location: { id: "gid://shopify/Location/5" },
+      quantities: [
+        { name: "available", quantity: 4 },
+        { name: "on_hand", quantity: 6 },
+        { name: "incoming", quantity: 2 },
+      ],
+    });
+    expect(level).toEqual({
+      inventory_item_id: "gid://shopify/InventoryItem/3",
+      location_shopify_id: "gid://shopify/Location/5",
+      available: 4,
+      on_hand: 6,
+      committed: 0,
+      incoming: 2,
+    });
+  });
+
+  it("classifies order channels and pro-rates refunded lines", () => {
+    expect(classifyChannel({ sourceName: "pos", retailLocation: { id: "gid://shopify/Location/1" } })).toBe("pos");
+    expect(classifyChannel({ sourceName: "web" })).toBe("online");
+    expect(classifyChannel({ sourceName: "web", purchasingEntity: { __typename: "PurchasingCompany" } })).toBe("wholesale");
+    const line = mapOrderLine({ id: "gid://shopify/LineItem/1", __parentId: "gid://shopify/Order/1", quantity: 2, currentQuantity: 1, discountedTotalSet: { shopMoney: { amount: "100.00" } } });
+    expect(line).toMatchObject({ quantity: 2, net_quantity: 1, net_amount: 50 });
+  });
+
+  it("guesses location kinds from names", () => {
+    expect(classifyLocation({ name: "Laval Distribution Centre" })).toBe("warehouse");
+    expect(classifyLocation({ name: "Online Store" })).toBe("online");
+    expect(classifyLocation({ name: "Yorkdale" })).toBe("store");
+  });
+});

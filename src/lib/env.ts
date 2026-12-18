@@ -1,0 +1,47 @@
+import { z } from "zod";
+
+/**
+ * Environment is read lazily so that `next build` and unit tests do not need
+ * production secrets. Each getter throws a clear error when a value is missing.
+ */
+const schema = z.object({
+  DATABASE_URL: z.string().min(1),
+  APP_URL: z.string().url().default("http://localhost:3000"),
+  OPERATOR_ENCRYPTION_KEY: z.string().optional(),
+  SHOPIFY_API_KEY: z.string().optional(),
+  SHOPIFY_API_SECRET: z.string().optional(),
+  SHOPIFY_API_VERSION: z.string().default("2026-10"),
+  SHOPIFY_SCOPES: z
+    .string()
+    .default("read_products,read_inventory,read_locations,read_orders,write_inventory,write_inventory_transfers"),
+  CRON_SECRET: z.string().optional(),
+});
+
+export type Env = z.infer<typeof schema>;
+
+let cached: Env | undefined;
+
+export function env(): Env {
+  if (!cached) {
+    const parsed = schema.safeParse(process.env);
+    if (!parsed.success) {
+      const missing = parsed.error.issues.map((i) => i.path.join(".")).join(", ");
+      throw new Error(`Invalid environment: ${missing}. See .env.example.`);
+    }
+    cached = parsed.data;
+  }
+  return cached;
+}
+
+export function requireEnv<K extends keyof Env>(key: K): NonNullable<Env[K]> {
+  const value = env()[key];
+  if (value === undefined || value === null || value === "") {
+    throw new Error(`${String(key)} is not set. See .env.example.`);
+  }
+  return value as NonNullable<Env[K]>;
+}
+
+/** Test hook: forget the cached environment after changing process.env. */
+export function resetEnvCache() {
+  cached = undefined;
+}

@@ -1,0 +1,251 @@
+import { requireSession } from "@/lib/auth";
+import { loadPolicy } from "@/lib/allocation/load";
+import { GRADES } from "@/lib/allocation/types";
+import { query, queryOne } from "@/lib/db";
+import { fmtDate, fmtInt } from "@/lib/format";
+import { connectShop, syncNow, updateLocation, updatePolicy } from "./actions";
+
+const ERRORS: Record<string, string> = {
+  invalid_shop: "That doesn't look like a Shopify store address. Use your-store.myshopify.com.",
+  invalid_callback: "Shopify's reply couldn't be verified. Try connecting again.",
+  invalid_state: "The connection request expired. Try connecting again.",
+  shop_belongs_to_another_brand: "That Shopify store is already connected to another brand.",
+  not_connected: "Connect a Shopify store first.",
+  demo_brand: "The demo brand can't connect to Shopify.",
+};
+
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; connected?: string; sync?: string; saved?: string }>;
+}) {
+  const session = await requireSession();
+  const sp = await searchParams;
+  const [shop, locations, bulk, policy] = await Promise.all([
+    queryOne<{ shop_domain: string; installed_at: Date; last_synced_at: Date | null; scopes: string | null }>(
+      `select shop_domain, installed_at, last_synced_at, scopes from shops
+        where brand_id = $1 and uninstalled_at is null order by installed_at desc limit 1`,
+      [session.brandId],
+    ),
+    query<{ id: string; name: string; kind: string; grade: string | null; grade_locked: boolean; city: string | null; stock: number }>(
+      `select l.id, l.name, l.kind, l.grade, l.grade_locked, l.city, coalesce(sum(greatest(il.available, 0)), 0)::int as stock
+         from locations l left join inventory_levels il on il.location_id = l.id
+        where l.brand_id = $1 group by l.id order by l.kind, l.name`,
+      [session.brandId],
+    ),
+    query<{ kind: string; status: string; ingested_at: Date | null; created_at: Date; object_count: string | null }>(
+      `select distinct on (kind) kind, status, ingested_at, created_at, object_count
+         from bulk_operations where brand_id = $1 order by kind, created_at desc`,
+      [session.brandId],
+    ),
+    loadPolicy(session.brandId),
+  ]);
+  const canEdit = session.role !== "member";
+
+  return (
+    <>
+      <h1 className="display">Settings</h1>
+
+      {sp.error && (
+        <div className="notice bad" style={{ marginTop: 16 }}>
+          {ERRORS[sp.error] ?? "Something went wrong."}
+        </div>
+      )}
+      {sp.connected && (
+        <div className="notice good" style={{ marginTop: 16 }}>
+          <strong>Shopify is connected.</strong> The first sync has started; products, stock and a year of orders arrive over the next few minutes.
+        </div>
+      )}
+      {sp.sync && (
+        <div className="notice good" style={{ marginTop: 16 }}>
+          Sync queued.
+        </div>
+      )}
+      {sp.saved && (
+        <div className="notice good" style={{ marginTop: 16 }}>
+          Allocation rules saved. The next run uses them.
+        </div>
+      )}
+
+      <section className="section">
+        <h2 className="title" style={{ marginBottom: 16 }}>
+          Shopify
+        </h2>
+        <div className="panel" style={{ padding: 22 }}>
+          {session.isDemoBrand ? (
+            <div className="muted">
+              This is the demo brand, so it can&apos;t connect to Shopify. Create your own brand with{" "}
+              <code>npm run user:create</code> and connect from there.
+            </div>
+          ) : shop ? (
+            <div className="section-head" style={{ marginBottom: 0 }}>
+              <div>
+                <div>
+                  <span className="dot good" />
+                  Connected to <strong>{shop.shop_domain}</strong> since {fmtDate(shop.installed_at)}
+                </div>
+                <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
+                  Last sync {shop.last_synced_at ? fmtDate(shop.last_synced_at) : "not run yet"}
+                  {bulk.map((b) => ` · ${b.kind}: ${b.ingested_at ? `${fmtInt(Number(b.object_count ?? 0))} rows` : b.status.toLowerCase()}`).join("")}
+                </div>
+              </div>
+              {canEdit && (
+                <form action={syncNow}>
+                  <button className="btn ghost" type="submit">
+                    Sync now
+                  </button>
+                </form>
+              )}
+            </div>
+          ) : (
+            <form action={connectShop} className="actions">
+              <input name="shop" placeholder="your-store.myshopify.com" style={{ minWidth: 280 }} disabled={!canEdit} required />
+              <button className="btn" type="submit" disabled={!canEdit}>
+                Connect Shopify
+              </button>
+              <span className="muted" style={{ fontSize: 13 }}>
+                Operator reads products, stock, locations and orders, and creates stock transfers only when you approve them.
+              </span>
+            </form>
+          )}
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h2 className="title">Locations</h2>
+          <span className="label">Grades refresh on every run unless you fix one</span>
+        </div>
+        <div className="panel table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Location</th>
+                <th className="right">Available units</th>
+                <th>Kind and grade</th>
+              </tr>
+            </thead>
+            <tbody>
+              {locations.map((l) => (
+                <tr key={l.id}>
+                  <td>
+                    {l.name}
+                    {l.city ? <div className="muted" style={{ fontSize: 12 }}>{l.city}</div> : null}
+                  </td>
+                  <td className="right">{fmtInt(l.stock)}</td>
+                  <td>
+                    <form action={updateLocation} className="inline-form">
+                      <input type="hidden" name="locationId" value={l.id} />
+                      <select name="kind" defaultValue={l.kind} aria-label={`Kind of ${l.name}`} disabled={!canEdit}>
+                        <option value="store">Store</option>
+                        <option value="warehouse">Warehouse</option>
+                        <option value="online">Online only</option>
+                        <option value="other">Other (ignored)</option>
+                      </select>
+                      {l.kind === "store" ? (
+                        <select
+                          name="grade"
+                          defaultValue={l.grade_locked && l.grade ? l.grade : "auto"}
+                          aria-label={`Grade of ${l.name}`}
+                          disabled={!canEdit}
+                        >
+                          <option value="auto">Grade {l.grade ?? "–"} (automatic)</option>
+                          {GRADES.map((g) => (
+                            <option key={g} value={g}>
+                              Fix at {g}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input type="hidden" name="grade" value="auto" />
+                      )}
+                      {canEdit && (
+                        <button className="btn ghost small" type="submit">
+                          Save
+                        </button>
+                      )}
+                    </form>
+                  </td>
+                </tr>
+              ))}
+              {locations.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="empty">
+                    Locations appear after the first Shopify sync.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <div>
+            <h2 className="title">Allocation rules</h2>
+            <p className="subtitle">
+              A store is topped up to its maximum when its stock plus anything in transit falls below its minimum. Core
+              sizes never drop below the display minimum.
+            </p>
+          </div>
+        </div>
+        <form action={updatePolicy} className="panel" style={{ padding: 22, display: "grid", gap: 24 }}>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Grade</th>
+                  <th>Min weeks of cover</th>
+                  <th>Max weeks of cover</th>
+                  <th>Display minimum per core size</th>
+                  <th>New drop units per style and colour</th>
+                </tr>
+              </thead>
+              <tbody>
+                {GRADES.map((g) => (
+                  <tr key={g}>
+                    <td>{g}</td>
+                    <td>
+                      <input type="number" name={`minWeeks_${g}`} step="0.5" min={0} defaultValue={policy.cover[g].minWeeks} disabled={!canEdit} />
+                    </td>
+                    <td>
+                      <input type="number" name={`maxWeeks_${g}`} step="0.5" min={0} defaultValue={policy.cover[g].maxWeeks} disabled={!canEdit} />
+                    </td>
+                    <td>
+                      <input type="number" name={`minDisplay_${g}`} min={0} defaultValue={policy.cover[g].minDisplay} disabled={!canEdit} />
+                    </td>
+                    <td>
+                      <input type="number" name={`firstUnits_${g}`} min={0} defaultValue={policy.firstAllocation.unitsPerOption[g]} disabled={!canEdit} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="form-grid">
+            <label className="field">
+              <span className="label">Web reserve, weeks of online sales</span>
+              <input type="number" name="webReserveWeeks" step="0.5" min={0} defaultValue={policy.supply.webReserveWeeks} disabled={!canEdit} />
+            </label>
+            <label className="field">
+              <span className="label">New drop held back, %</span>
+              <input type="number" name="holdbackPct" min={0} max={100} defaultValue={Math.round(policy.firstAllocation.holdbackShare * 100)} disabled={!canEdit} />
+            </label>
+            <label className="field">
+              <span className="label">Flag lines of this many units</span>
+              <input type="number" name="largeMoveUnits" min={1} defaultValue={policy.review.largeMoveUnits} disabled={!canEdit} />
+            </label>
+          </div>
+          {canEdit && (
+            <div>
+              <button className="btn" type="submit">
+                Save rules
+              </button>
+            </div>
+          )}
+        </form>
+      </section>
+    </>
+  );
+}
