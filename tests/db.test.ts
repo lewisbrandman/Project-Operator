@@ -533,4 +533,25 @@ describe.skipIf(!url)("database flow", () => {
     job = await db.queryOne(`select status, attempts, last_error from jobs where id = $1`, [id]);
     expect(job).toMatchObject({ status: "failed", attempts: 2 });
   });
+  it("measures every tab for the forecast and shares one set of saved assumptions", async () => {
+    const { loadForecastInput, loadScenario, saveAssumptions } = await import("@/lib/scenarios/load");
+    const { DRIVERS, runCases } = await import("@/lib/scenarios/model");
+    const input = await loadForecastInput(brandId);
+    expect(input.future).toHaveLength(input.horizonWeeks);
+    expect(input.history).toHaveLength(26);
+    for (const d of DRIVERS) expect(input.measured[d.id]).toBeDefined();
+    const cases = runCases(input, (await loadScenario(brandId, db.pool() as never)).assumptions);
+    for (const c of ["worst", "base", "best"] as const) {
+      expect(Number.isFinite(cases[c].totals.sales)).toBe(true);
+      expect(Number.isFinite(cases[c].totals.closingStock)).toBe(true);
+    }
+
+    // A value saved on one tab is what every tab reads; out of order values are put in order.
+    await saveAssumptions(brandId, userId, [{ driver: "instock", worst: 0.95, base: 0.9, best: 0.7 }], []);
+    let shared = (await loadScenario(brandId, db.pool() as never)).assumptions;
+    expect(shared.instock).toMatchObject({ worst: 0.7, base: 0.9, best: 0.95, pinned: true, updatedBy: "Tester" });
+    await saveAssumptions(brandId, userId, [], ["instock"]);
+    shared = (await loadScenario(brandId, db.pool() as never)).assumptions;
+    expect(shared.instock.pinned).toBe(false);
+  });
 });

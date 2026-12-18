@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { StackedWeeklyBars, WeeklyLine } from "@/components/Charts";
+import { FinanceScenarios } from "@/components/scenarios/ScenarioSection";
 import { requireSession } from "@/lib/auth";
 import { fmt1, fmtDelta, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
-import { openToBuy } from "@/lib/finance/otb";
-import { categoryMoney, loadFinancePolicy, periodByChannel, supplierPayments, weeklyByChannel } from "@/lib/finance/queries";
+import { categoryMoney, loadFinancePolicy, periodByChannel, supplierPayments } from "@/lib/finance/queries";
+import { loadScenario } from "@/lib/scenarios/load";
+import { runCases } from "@/lib/scenarios/model";
 import { saveFinanceRules } from "./actions";
 
 const CHANNELS = [
@@ -21,12 +22,15 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const weeks = PERIODS.includes(Number(sp.weeks)) ? Number(sp.weeks) : 4;
   const policy = await loadFinancePolicy(session.brandId);
-  const [channels, weekly, categories, payments] = await Promise.all([
+  const [channels, categories, payments, scenario] = await Promise.all([
     periodByChannel(session.brandId, weeks),
-    weeklyByChannel(session.brandId, 26),
     categoryMoney(session.brandId, policy),
     supplierPayments(session.brandId),
+    loadScenario(session.brandId),
   ]);
+  // Open to buy follows the base case everyone has agreed, so it looks ahead rather than repeating the last four weeks.
+  const cases = runCases(scenario.input, scenario.assumptions);
+  const H = scenario.input.future.length;
 
   const total = channels.reduce(
     (a, c) => ({ sales: a.sales + c.sales, cogs: a.cogs + c.cogs, full: a.full + c.fullPrice, prev: a.prev + c.prevSales, prevCogs: a.prevCogs + c.prevCogs, units: a.units + c.units }),
@@ -36,29 +40,13 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const gmPct = total.sales ? gm / total.sales : null;
   const prevGmPct = total.prev ? (total.prev - total.prevCogs) / total.prev : null;
   const salesDelta = fmtDelta(total.sales, total.prev);
-  const otb = openToBuy(categories, policy);
+  const otb = cases.base.otb.filter((r) => r.weeklyCogs > 0 || r.stockCost > 0 || r.onOrderCost > 0);
   const stock = categories.reduce((a, c) => ({ cost: a.cost + c.stockCost, retail: a.retail + c.stockRetail, units: a.units + c.stockUnits }), { cost: 0, retail: 0, units: 0 });
   const onOrder = categories.reduce((a, c) => a + c.onOrderCost, 0);
-  const otbTotal = otb.reduce((a, r) => a + r.openToBuy, 0);
-  const overTotal = otb.reduce((a, r) => a + r.overBy, 0);
+  const otbTotal = cases.base.totals.openToBuy;
+  const overTotal = cases.base.totals.overBought;
   const cogs13 = categories.reduce((a, c) => a + c.cogs13w, 0);
   const turn = stock.cost > 0 ? (cogs13 * 4) / stock.cost : null;
-
-  // Weekly chart data.
-  const byWeek = new Map<string, { weekStart: Date; values: number[]; cogs: number }>();
-  for (const p of weekly) {
-    const k = p.weekStart.toISOString();
-    const row = byWeek.get(k) ?? { weekStart: p.weekStart, values: [0, 0, 0], cogs: 0 };
-    const i = CHANNELS.findIndex((c) => c.key === p.channel);
-    if (i >= 0) row.values[i]! += p.sales;
-    row.cogs += p.cogs;
-    byWeek.set(k, row);
-  }
-  const weeksData = [...byWeek.values()].sort((a, b) => a.weekStart.getTime() - b.weekStart.getTime());
-  const marginPoints = weeksData.map((w) => {
-    const s = w.values.reduce((a, b) => a + b, 0);
-    return { weekStart: w.weekStart, value: s > 0 ? (s - w.cogs) / s : null };
-  });
 
   // Cash: what falls due, month by month.
   const today = new Date();
@@ -127,8 +115,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           </div>
           <div className="value">{fmtMoney(otbTotal)}</div>
           <div className="delta">
-            {overTotal > 0 ? `${fmtMoney(overTotal)} over-bought elsewhere · ` : ""}
-            next {policy.horizonWeeks} weeks
+            Base case, next {H} weeks · worst {fmtMoney(cases.worst.totals.openToBuy)}, best {fmtMoney(cases.best.totals.openToBuy)}
           </div>
         </div>
         <div className="tile">
@@ -138,19 +125,19 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         </div>
       </div>
 
-      <section className="section">
+      <section className="section" id="cases">
         <div className="section-head">
-          <h2 className="title">Week by week</h2>
-          <span className="label">Last 26 full weeks · hover a week for its figures</span>
+          <div>
+            <h2 className="title">Next {H} weeks: best, base and worst case</h2>
+            <p className="subtitle">
+              The base case starts from the same weeks last year, grown at this year&apos;s pace, then moves with what every tab
+              measures: stock in stores, online conversion, discounts, customers coming back and suppliers&apos; deliveries. The worst
+              and best cases put every assumption at its worst or best at once; the hatched band is the range between them.
+            </p>
+          </div>
+          <span className="label">Hover a week for its figures</span>
         </div>
-        <div className="charts">
-          <StackedWeeklyBars
-            title="Net sales by week, by channel"
-            series={CHANNELS.map((c) => c.label)}
-            weeks={weeksData.map((w) => ({ weekStart: w.weekStart, values: w.values }))}
-          />
-          <WeeklyLine title="Gross margin by week" points={marginPoints} format={(v) => `${Math.round(v * 100)}%`} domain={[0, 1]} />
-        </div>
+        <FinanceScenarios />
       </section>
 
       <section className="section">
@@ -207,8 +194,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           <div>
             <h2 className="title">Open to buy</h2>
             <p className="subtitle">
-              At cost, by category: what can still be bought to finish the next {policy.horizonWeeks} weeks with {policy.targetCoverWeeks} weeks
-              of stock, if the last four weeks&apos; selling holds.
+              At cost, by category: what can still be bought to finish the next {H} weeks with {policy.targetCoverWeeks} weeks of stock,
+              if the base case sells. Stock on order counts when it should land, after the base case&apos;s days late.
             </p>
           </div>
         </div>
@@ -228,7 +215,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             </thead>
             <tbody>
               {otb.map((r) => {
-                const c = categories.find((x) => x.category === r.category)!;
+                const c = categories.find((x) => x.category === r.category) ?? { sales4w: 0, cogs4w: 0 };
                 return (
                   <tr key={r.category}>
                     <td>{r.category}</td>

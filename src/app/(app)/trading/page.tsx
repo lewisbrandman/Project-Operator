@@ -2,6 +2,7 @@ import { requireSession } from "@/lib/auth";
 import { coverStatus, fmt1, fmtDelta, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
 import { categoryTable, channelWeeks, topStyles } from "@/lib/trading/queries";
 import { Thumb } from "@/components/ProductArt";
+import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
 const CHANNEL_NAMES: Record<string, string> = { pos: "Stores", online: "Online", wholesale: "Wholesale" };
 
@@ -146,6 +147,7 @@ export default async function TradingPage() {
           </table>
         </div>
       </section>
+      <TabAssumptions tab="trading" />
     </>
   );
 }

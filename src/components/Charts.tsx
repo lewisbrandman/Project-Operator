@@ -286,3 +286,197 @@ export function CurveLine({ points, title, marks = [], xLabel = (d: number) => `
     </figure>
   );
 }
+
+export type CaseRange = { weekStart: string; worst: number; base: number; best: number };
+
+/**
+ * The weeks so far and the weeks ahead on one axis. So far: bars stacked by series,
+ * or a line. Ahead: the base case as a dashed line and the range from the worst case
+ * to the best as a hatched band, each case named with its value at the end.
+ */
+export function ScenarioChart({
+  id,
+  title,
+  kind,
+  series = [],
+  actual,
+  ahead,
+  format,
+  axisFormat = format,
+  labelFormat = axisFormat,
+  domain,
+  reference,
+}: {
+  id: string;
+  title: string;
+  kind: "bars" | "line";
+  series?: string[];
+  actual: { weekStart: string; values: (number | null)[] }[];
+  ahead: CaseRange[];
+  format: (v: number) => string;
+  axisFormat?: (v: number) => string;
+  labelFormat?: (v: number) => string;
+  domain?: [number, number];
+  reference?: { value: number; label: string };
+}) {
+  const RIGHT = 92;
+  const n = actual.length + ahead.length;
+  const iw = W - PAD.left - RIGHT;
+  const ih = H - PAD.top - PAD.bottom;
+  const slot = iw / Math.max(1, n);
+  const cx = (i: number) => PAD.left + i * slot + slot / 2;
+  const totals = actual.map((a) => (kind === "bars" ? a.values.reduce<number>((s, v) => s + (v ?? 0), 0) : a.values[0] ?? null));
+  const all = [
+    ...totals.filter((v): v is number => v !== null),
+    ...ahead.flatMap((a) => [a.worst, a.base, a.best]),
+    ...(reference ? [reference.value] : []),
+  ];
+  const [lo, hi] = domain ?? [0, niceMax(Math.max(0, ...all))];
+  const y = (v: number) => PAD.top + ih - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo || 1)) * ih;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => lo + t * (hi - lo));
+  const bw = Math.max(3, Math.min(22, slot - 3));
+  const date = (s: string) => dateLabel(new Date(`${s}T00:00:00Z`));
+  const divider = PAD.left + actual.length * slot;
+  const first = actual.length;
+  const pts = (key: "worst" | "base" | "best") => ahead.map((a, i) => `${cx(first + i)},${y(a[key])}`);
+  const lastActual = [...totals].reverse().findIndex((v) => v !== null);
+  const lastIndex = lastActual < 0 ? -1 : totals.length - 1 - lastActual;
+  const lead = kind === "line" && lastIndex >= 0 && lastIndex === actual.length - 1 ? [`${cx(lastIndex)},${y(totals[lastIndex]!)}`] : [];
+  const band = ahead.length ? `M${pts("best").join(" L")} L${pts("worst").reverse().join(" L")} Z` : "";
+  const linePath = (p: string[]) => (p.length ? `M${p.join(" L")}` : "");
+  const actualPath = totals
+    .map((v, i) => (v === null ? null : `${cx(i)},${y(v)}`))
+    .filter(Boolean)
+    .map((p, i) => `${i ? "L" : "M"}${p}`)
+    .join(" ");
+
+  // Name each case at the end of the band, nudged apart so the labels never overlap.
+  const end = ahead.at(-1);
+  const labels = end
+    ? (["best", "base", "worst"] as const)
+        .map((k) => ({ k, value: end[k], y: y(end[k]) + 4 }))
+        .sort((a, b) => a.y - b.y)
+    : [];
+  for (let i = 1; i < labels.length; i++) labels[i]!.y = Math.max(labels[i]!.y, labels[i - 1]!.y + 12);
+  const caseName = { best: "Best", base: "Base", worst: "Worst" };
+
+  return (
+    <figure className="chart">
+      <div className="chart-legend wrap" aria-hidden>
+        {kind === "bars" ? (
+          series.map((s, i) => (
+            <span key={s}>
+              <i style={{ background: SERIES[i] }} />
+              {s}
+            </span>
+          ))
+        ) : (
+          <span>
+            <i className="key-solid" />
+            {title}
+          </span>
+        )}
+        <span>
+          <i className="key-dash" />
+          Base case
+        </span>
+        <span>
+          <i className="key-hatch" />
+          Worst to best
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title}: the weeks so far and the next ${ahead.length}, with the best, base and worst case`}>
+        <defs>
+          <pattern id={`hatch-${id}`} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="5" className="hatch-ink" />
+          </pattern>
+        </defs>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={PAD.left} x2={W - RIGHT} y1={y(t)} y2={y(t)} className="grid" />
+            <text x={PAD.left - 8} y={y(t) + 4} className="axis" textAnchor="end">
+              {axisFormat(t)}
+            </text>
+          </g>
+        ))}
+        {ahead.length > 0 && (
+          <>
+            <line x1={divider} x2={divider} y1={PAD.top} y2={PAD.top + ih} className="today" />
+            <text x={divider + 6} y={PAD.top + 10} className="axis">
+              Next {ahead.length} weeks
+            </text>
+          </>
+        )}
+        {kind === "bars" &&
+          actual.map((w, i) => {
+            const x = cx(i) - bw / 2;
+            let base = 0;
+            const values = w.values.map((v) => v ?? 0);
+            const lastSeg = values.reduce((last, v, k) => (v > 0 ? k : last), -1);
+            return (
+              <g key={w.weekStart}>
+                <title>{`Week of ${date(w.weekStart)}: ${money.format(totals[i] ?? 0)}\n` + series.map((s, k) => `${s} ${money.format(values[k] ?? 0)}`).join("\n")}</title>
+                <rect x={PAD.left + i * slot} y={PAD.top} width={slot} height={ih} className="hit" />
+                {values.map((v, k) => {
+                  if (v <= 0) return null;
+                  const y0 = y(base);
+                  base += v;
+                  const y1 = y(base) + (k === lastSeg ? 0 : 2);
+                  const h = Math.max(0, y0 - y1);
+                  if (k !== lastSeg) return <rect key={k} x={x} y={y1} width={bw} height={h} fill={SERIES[k]} />;
+                  const r = Math.min(4, bw / 2, h);
+                  return (
+                    <path key={k} fill={SERIES[k]} d={`M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + bw - r} Q${x + bw},${y1} ${x + bw},${y1 + r} V${y0} Z`} />
+                  );
+                })}
+              </g>
+            );
+          })}
+        {kind === "line" && (
+          <>
+            <path d={actualPath} className="line" />
+            {actual.map((w, i) =>
+              totals[i] === null ? null : (
+                <g key={w.weekStart}>
+                  <title>{`Week of ${date(w.weekStart)}: ${format(totals[i]!)}`}</title>
+                  <rect x={PAD.left + i * slot} y={PAD.top} width={slot} height={ih} className="hit" />
+                </g>
+              ),
+            )}
+          </>
+        )}
+        {reference && (
+          <>
+            <line x1={PAD.left} x2={W - RIGHT} y1={y(reference.value)} y2={y(reference.value)} className="reference-line" />
+            <text x={PAD.left + 4} y={y(reference.value) - 5} className="axis">
+              {reference.label} {axisFormat(reference.value)}
+            </text>
+          </>
+        )}
+        {band && <path d={band} fill={`url(#hatch-${id})`} className="band" />}
+        <path d={linePath(pts("best"))} className="case-edge" />
+        <path d={linePath(pts("worst"))} className="case-edge" />
+        <path d={linePath([...lead, ...pts("base")])} className="case-base" />
+        {ahead.map((a, i) => (
+          <g key={a.weekStart}>
+            <title>{`Week of ${date(a.weekStart)}, ahead\nBest ${format(a.best)}\nBase ${format(a.base)}\nWorst ${format(a.worst)}`}</title>
+            <rect x={PAD.left + (first + i) * slot} y={PAD.top} width={slot} height={ih} className="hit" />
+          </g>
+        ))}
+        {labels.map((l) => (
+          <text key={l.k} x={W - RIGHT + 6} y={l.y} className={`axis${l.k === "base" ? " strong" : ""}`}>
+            {caseName[l.k]} {labelFormat(l.value)}
+          </text>
+        ))}
+        {[...actual.map((a) => a.weekStart), ...ahead.map((a) => a.weekStart)].map((w, i) =>
+          i % 4 === 0 ? (
+            <text key={w} x={cx(i)} y={H - 8} className="axis" textAnchor="middle">
+              {date(w)}
+            </text>
+          ) : null,
+        )}
+        {kind === "bars" && <line x1={PAD.left} x2={W - RIGHT} y1={y(0)} y2={y(0)} className="baseline" />}
+      </svg>
+    </figure>
+  );
+}

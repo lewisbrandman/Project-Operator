@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { fmtDate, fmtInt } from "@/lib/format";
 import { startFirstAllocation, startReplenishment } from "./actions";
+import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
 const STATUS: Record<string, { text: string; dot: string }> = {
   in_review: { text: "In review", dot: "warn" },
@@ -99,6 +100,7 @@ export default async function AllocationPage() {
           </tbody>
         </table>
       </div>
+      <TabAssumptions tab="allocation" />
     </>
   );
 }

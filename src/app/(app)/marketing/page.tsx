@@ -5,6 +5,7 @@ import { AUDIT_COHORT_AGES, auditPeriods, auditSpan, type Group, newVsExisting, 
 import { secondOrderSchedule } from "@/lib/marketing/customers";
 import { loadModel } from "@/lib/marketing/queries";
 import { MarketingViews } from "./MarketingViews";
+import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
 const fmtDay = (d: Date) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Toronto" });
 const monthShort = (d: Date) => d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
@@ -345,6 +346,7 @@ export default async function CustomerBasePage() {
           </div>
         </section>
       ) : null}
+      <TabAssumptions tab="marketing" />
     </>
   );
 }

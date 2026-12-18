@@ -12,6 +12,7 @@ import { ago, railFrom } from "@/lib/merch/rank";
 import { RULE_IDS, RULES, type RuleId } from "@/lib/merch/rules";
 import type { Call, MerchPolicy, RankedItem } from "@/lib/merch/types";
 import { clearOverride, saveRules, setOverride } from "./actions";
+import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
 const PAGE_SIZE = 100;
 const CALLS: Record<Call, { label: string; dot: string; tip: string }> = {
@@ -372,6 +373,7 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
         </section>
 
       </div>
+      <TabAssumptions tab="merchandising" />
     </>
   );
 }

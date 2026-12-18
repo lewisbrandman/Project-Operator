@@ -5,6 +5,7 @@ import { daysBetween, isLate, STATUS_TEXT } from "@/lib/suppliers/logic";
 import { purchaseOrders, supplierList } from "@/lib/suppliers/queries";
 import { createSupplier } from "./actions";
 import { countryName, dueText, onTimeDot } from "./shared";
+import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
 export default async function SuppliersPage() {
   const session = await requireSession();
@@ -234,6 +235,7 @@ export default async function SuppliersPage() {
           </details>
         </section>
       </div>
+      <TabAssumptions tab="suppliers" />
     </>
   );
 }

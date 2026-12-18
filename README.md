@@ -61,10 +61,23 @@ It has six tabs: Trading, Allocation, Merchandising, Suppliers, Finance and Mark
   A purchase order moves from placed to in production, shipped and received. Moved due dates are kept in the supplier's activity. A new order is split across sizes by the last 26 weeks of sales.
 - **Finance.** Covers:
   - net sales, gross margin and discount by channel, for 4, 13 or 26 weeks;
-  - weekly sales and margin charts;
+  - a best, base and worst case for the next weeks (the open-to-buy horizon, 12 by default): net sales, gross margin and stock at cost by week, the base case as a dashed line and the range from worst to best as a hatched band; a table of the three cases; and bars showing which assumption moves gross margin most;
   - stock at cost and retail, and stock turn;
-  - open-to-buy by category, from the run rate and the stock you want to end with;
+  - open-to-buy by category, from the base case and the stock you want to end with;
   - cash going out to suppliers month by month, from their deposit and balance terms.
+
+  **Best, base and worst case.** One shared set of assumptions, each measured by the tab it belongs to (`src/lib/scenarios`):
+
+  | Tab | Assumption | What it moves |
+  |---|---|---|
+  | Trading | Growth on last year, per channel (last 13 weeks against the same weeks last year) | Each channel's sales: the same weeks last year, smoothed over three weeks, grown at this rate. Without a year of history, the last eight weeks' average |
+  | Allocation | Store in-stock rate (share of the sizes each store carries with stock) | Store sales, in proportion |
+  | Merchandising | Online conversion (orders per product view, Operator pixel) | Online sales, in proportion |
+  | Merchandising | Average discount, stores and online | Retail gross margin |
+  | Marketing | Customers back within a year | Sales from returning customers, in proportion |
+  | Suppliers | Days late per delivery | When stock on order lands: stock and open to buy |
+
+  Worst and best start from how much each measure has moved: 1.28 standard deviations either side (about one week in ten falls outside), within a floor and a cap. The worst case puts every assumption at its worst at once; the best case every one at its best. Each tab shows its own assumptions at its foot, with what they do to the next weeks; Finance shows them all. Anyone can type over a value and watch every case follow; owners and admins save it, and the saved value then holds on every tab until someone sets it back to measured (table `scenario_assumptions`).
 
 ## Run it locally
 
@@ -144,6 +157,8 @@ src/lib/trading/          trading view queries
 src/lib/merch/            regional ranking engine (rank.ts), regions, loaders, storefront payload
 src/lib/suppliers/        supplier and purchase-order rules (logic.ts) and queries
 src/lib/finance/          open-to-buy (otb.ts) and finance queries
+src/lib/scenarios/        best, base and worst case: the model (model.ts, runs in the browser too) and what each tab measures (load.ts)
+src/components/scenarios/ the cases, charts and assumption tables; src/preview/ brings them to life in the read-only preview
 extensions/               Shopify theme app extension: the Operator rail block
 src/lib/jobs.ts           Postgres job queue (skip-locked, retries with backoff)
 src/app/(app)/            signed-in pages: trading, allocation, merchandising, suppliers, finance, settings
