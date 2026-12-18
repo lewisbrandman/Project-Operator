@@ -1,9 +1,10 @@
-import { query, type Queryable } from "../db";
+import { query, queryOne, type Queryable } from "../db";
 import {
   gidType,
   mapInventoryLevel,
   mapOrder,
   mapOrderLine,
+  mapOrderWebhook,
   mapProduct,
   mapVariant,
   type LevelRow,
@@ -27,15 +28,17 @@ export async function ingestProducts(brandId: string, lines: AsyncIterable<Line>
   const flush = async () => {
     if (products.length) {
       const rows = await query<{ id: string; shopify_id: string }>(
-        `insert into products (brand_id, shopify_id, title, handle, product_type, vendor, status, tags, category, season, created_at_shopify)
+        `insert into products (brand_id, shopify_id, title, handle, product_type, vendor, status, tags, category, season,
+                               created_at_shopify, image_url)
          select $1, r.shopify_id, r.title, r.handle, r.product_type, r.vendor, r.status,
-                coalesce(array(select jsonb_array_elements_text(r.tags)), '{}'), r.category, r.season, r.created_at
+                coalesce(array(select jsonb_array_elements_text(r.tags)), '{}'), r.category, r.season, r.created_at, r.image_url
            from jsonb_to_recordset($2::jsonb) as r(shopify_id text, title text, handle text, product_type text, vendor text,
-                status text, tags jsonb, category text, season text, created_at timestamptz)
+                status text, tags jsonb, category text, season text, created_at timestamptz, image_url text)
          on conflict (brand_id, shopify_id) do update set
            title = excluded.title, handle = excluded.handle, product_type = excluded.product_type, vendor = excluded.vendor,
            status = excluded.status, tags = excluded.tags, category = excluded.category,
-           season = coalesce(excluded.season, products.season), created_at_shopify = excluded.created_at_shopify
+           season = coalesce(excluded.season, products.season), created_at_shopify = excluded.created_at_shopify,
+           image_url = excluded.image_url
          returning id, shopify_id`,
         [brandId, JSON.stringify(products)],
         db,
@@ -132,6 +135,10 @@ export async function ingestInventory(brandId: string, lines: AsyncIterable<Line
 
 // --- Orders -------------------------------------------------------------------------
 
+/** "CA-ON" for a location with a province, the country code alone otherwise. */
+const LOCATION_REGION = `case when country is null then null when region is null or region = '' then upper(country)
+                         else upper(country) || '-' || upper(regexp_replace(region, '^[A-Za-z]{2}-', '')) end`;
+
 export async function ingestOrders(brandId: string, lines: AsyncIterable<Line>, db?: Queryable) {
   const variantByGid = new Map(
     (await query<{ id: string; shopify_id: string }>(`select id, shopify_id from variants where brand_id = $1`, [brandId], db)).map(
@@ -140,12 +147,12 @@ export async function ingestOrders(brandId: string, lines: AsyncIterable<Line>, 
   );
   const locationByGid = new Map(
     (
-      await query<{ id: string; shopify_id: string }>(
-        `select id, shopify_id from locations where brand_id = $1 and shopify_id is not null`,
+      await query<{ id: string; shopify_id: string; region_code: string | null }>(
+        `select id, shopify_id, ${LOCATION_REGION} as region_code from locations where brand_id = $1 and shopify_id is not null`,
         [brandId],
         db,
       )
-    ).map((r) => [r.shopify_id, r.id]),
+    ).map((r) => [r.shopify_id, r]),
   );
   const orderIds = new Map<string, string>();
   let orders: OrderRow[] = [];
@@ -155,18 +162,21 @@ export async function ingestOrders(brandId: string, lines: AsyncIterable<Line>, 
   const flush = async () => {
     if (orders.length) {
       const rows = await query<{ id: string; shopify_id: string }>(
-        `insert into orders (brand_id, shopify_id, name, channel, location_id, created_at, cancelled_at)
-         select $1, r.shopify_id, r.name, r.channel, r.location_id, r.created_at, r.cancelled_at
+        `insert into orders (brand_id, shopify_id, name, channel, location_id, created_at, cancelled_at, region_code)
+         select $1, r.shopify_id, r.name, r.channel, r.location_id, r.created_at, r.cancelled_at, r.region_code
            from jsonb_to_recordset($2::jsonb) as r(shopify_id text, name text, channel text, location_id uuid,
-                created_at timestamptz, cancelled_at timestamptz)
+                created_at timestamptz, cancelled_at timestamptz, region_code text)
          on conflict (brand_id, shopify_id) do update set
            name = excluded.name, channel = excluded.channel, location_id = excluded.location_id,
-           cancelled_at = excluded.cancelled_at
+           cancelled_at = excluded.cancelled_at, region_code = coalesce(excluded.region_code, orders.region_code)
          returning id, shopify_id`,
         [
           brandId,
           JSON.stringify(
-            orders.map((o) => ({ ...o, location_id: o.location_shopify_id ? locationByGid.get(o.location_shopify_id) ?? null : null })),
+            orders.map((o) => {
+              const location = o.location_shopify_id ? locationByGid.get(o.location_shopify_id) : undefined;
+              return { ...o, location_id: location?.id ?? null, region_code: location?.region_code ?? o.ship_region_code };
+            }),
           ),
         ],
         db,
@@ -210,6 +220,41 @@ export async function ingestOrders(brandId: string, lines: AsyncIterable<Line>, 
   }
   await flush();
   return counts;
+}
+
+/**
+ * One order from the orders/create webhook, written at once so the sale can
+ * move its style up the site in its region within seconds. The nightly sync
+ * later overwrites it with the full record, refunds included.
+ */
+export async function ingestOrderWebhook(brandId: string, body: Record<string, unknown>, options: { shippingRegion: boolean }, db?: Queryable) {
+  const { order, lines } = mapOrderWebhook(body, options);
+  const row = await queryOne<{ id: string }>(
+    `insert into orders (brand_id, shopify_id, name, channel, location_id, created_at, cancelled_at, region_code)
+     select $1, $2::text, $3::text, $4::text, l.id, $6::timestamptz, $7::timestamptz, coalesce(${LOCATION_REGION.replace(/\b(country|region)\b/g, "l.$1")}, $8::text)
+       from (select 1) one
+       left join locations l on l.brand_id = $1 and l.shopify_id = $5::text
+     on conflict (brand_id, shopify_id) do update set
+       name = excluded.name, channel = excluded.channel, location_id = excluded.location_id,
+       cancelled_at = excluded.cancelled_at, region_code = coalesce(excluded.region_code, orders.region_code)
+     returning id`,
+    [brandId, order.shopify_id, order.name, order.channel, order.location_shopify_id, order.created_at, order.cancelled_at, order.ship_region_code],
+    db,
+  );
+  if (lines.length) {
+    await query(
+      `insert into order_lines (brand_id, order_id, shopify_id, variant_id, quantity, net_quantity, net_amount)
+       select $1, $2, r.shopify_id, v.id, r.quantity, r.net_quantity, r.net_amount
+         from jsonb_to_recordset($3::jsonb) as r(shopify_id text, variant_shopify_id text, quantity int, net_quantity int, net_amount numeric)
+         left join variants v on v.brand_id = $1 and v.shopify_id = r.variant_shopify_id
+       on conflict (brand_id, shopify_id) do update set
+         variant_id = excluded.variant_id, quantity = excluded.quantity, net_quantity = excluded.net_quantity,
+         net_amount = excluded.net_amount`,
+      [brandId, row!.id, JSON.stringify(lines)],
+      db,
+    );
+  }
+  return { orderId: row!.id, channel: order.channel, lines: lines.length };
 }
 
 /** Copies today's on-hand into this week's snapshot; run nightly, the last run in a week wins. */

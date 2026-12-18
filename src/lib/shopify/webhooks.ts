@@ -9,7 +9,7 @@ export function verifyWebhookHmac(rawBody: string | Buffer, header: string | nul
   return safeEqual(hmacSha256(secret, rawBody, "base64"), header);
 }
 
-export const WEBHOOK_TOPICS = ["APP_UNINSTALLED", "BULK_OPERATIONS_FINISH", "INVENTORY_LEVELS_UPDATE"] as const;
+export const WEBHOOK_TOPICS = ["APP_UNINSTALLED", "BULK_OPERATIONS_FINISH", "INVENTORY_LEVELS_UPDATE", "ORDERS_CREATE"] as const;
 
 const CREATE = `
   mutation webhookSubscriptionCreate($topic: WebhookSubscriptionTopic!, $webhookSubscription: WebhookSubscriptionInput!) {

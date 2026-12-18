@@ -1,6 +1,7 @@
 import "./_env";
 import { closePool, query, queryOne } from "../src/lib/db";
 import { hashPassword, randomToken } from "../src/lib/crypto";
+import { ensureRegions } from "../src/lib/merch/load";
 
 /**
  * Seeds a fictional demo brand with 26 weeks of store and online sales, stock
@@ -36,20 +37,26 @@ function poisson(mean: number) {
 }
 const pick = <T,>(items: T[]) => items[Math.floor(rand() * items.length)]!;
 
-const STORES: [string, string, number][] = [
-  ["Fifth Avenue", "New York", 2.4],
-  ["SoHo", "New York", 1.9],
-  ["Yorkdale", "Toronto", 2.1],
-  ["Eaton Centre", "Toronto", 1.6],
-  ["Sainte-Catherine", "Montreal", 1.5],
-  ["Pacific Centre", "Vancouver", 1.3],
-  ["Michigan Avenue", "Chicago", 1.4],
-  ["Aventura", "Miami", 1.2],
-  ["Grove", "Los Angeles", 1.1],
-  ["Scottsdale", "Phoenix", 0.8],
-  ["Rideau", "Ottawa", 0.7],
-  ["Outlet Vaughan", "Vaughan", 0.6],
+const STORES: [string, string, number, string, string][] = [
+  ["Fifth Avenue", "New York", 2.4, "US", "NY"],
+  ["SoHo", "New York", 1.9, "US", "NY"],
+  ["Yorkdale", "Toronto", 2.1, "CA", "ON"],
+  ["Eaton Centre", "Toronto", 1.6, "CA", "ON"],
+  ["Sainte-Catherine", "Montreal", 1.5, "CA", "QC"],
+  ["Pacific Centre", "Vancouver", 1.3, "CA", "BC"],
+  ["Michigan Avenue", "Chicago", 1.4, "US", "IL"],
+  ["Aventura", "Miami", 1.2, "US", "FL"],
+  ["Grove", "Los Angeles", 1.1, "US", "CA"],
+  ["Scottsdale", "Phoenix", 0.8, "US", "AZ"],
+  ["Rideau", "Ottawa", 0.7, "CA", "ON"],
+  ["Outlet Vaughan", "Vaughan", 0.6, "CA", "ON"],
 ];
+// Where online orders ship to, as if the brand allowed Operator to read the shipping province.
+const ONLINE_REGIONS: [string, number][] = [
+  ["CA-ON", 0.24], ["US-NY", 0.14], ["CA-QC", 0.1], ["US-CA", 0.1], ["CA-BC", 0.07], ["US-FL", 0.06],
+  ["US-IL", 0.05], ["US-TX", 0.06], ["CA-AB", 0.05], ["US-AZ", 0.03], ["US-NJ", 0.04], ["US-MA", 0.03], ["", 0.03],
+];
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 const CATEGORIES: { name: string; sizes: string[]; curve: number[]; price: number; styles: string[] }[] = [
   { name: "Tees", sizes: ["S", "M", "L", "XL", "XXL"], curve: [0.14, 0.3, 0.3, 0.18, 0.08], price: 58, styles: ["Classic Crew Tee", "Pocket Tee", "Heavyweight Tee", "Graphic Tee", "Long Sleeve Tee", "Slub Tee"] },
@@ -79,30 +86,42 @@ async function main() {
     [brandId],
   ))!.id;
   await query(`insert into locations (brand_id, name, kind, city, country) values ($1, 'Online Store', 'online', null, null)`, [brandId]);
-  const stores: { id: string; strength: number }[] = [];
-  for (const [name, city, strength] of STORES) {
+  const stores: { id: string; strength: number; region: string }[] = [];
+  for (const [name, city, strength, country, province] of STORES) {
     const row = await queryOne<{ id: string }>(
-      `insert into locations (brand_id, name, kind, city) values ($1, $2, 'store', $3) returning id`,
-      [brandId, name, city],
+      `insert into locations (brand_id, name, kind, city, country, region) values ($1, $2, 'store', $3, $4, $5) returning id`,
+      [brandId, name, city, country, province],
     );
-    stores.push({ id: row!.id, strength });
+    stores.push({ id: row!.id, strength, region: `${country}-${province}` });
   }
+  const onlineRegion = () => {
+    let r = rand();
+    for (const [code, share] of ONLINE_REGIONS) {
+      r -= share;
+      if (r <= 0) return code || null;
+    }
+    return null;
+  };
 
   // Products and variants. The last style of each category is a new drop with no store history.
-  type V = { id: string; size: string; share: number; price: number; popularity: number; isNew: boolean; productId: string };
+  type V = { id: string; size: string; share: number; price: number; popularity: number; isNew: boolean; productId: string; colour: string; situation: string | null; sizeIndex: number };
   const variants: V[] = [];
   let skuCounter = 1000;
   for (const cat of CATEGORIES) {
     for (const [si, style] of cat.styles.entries()) {
       const isNew = si === cat.styles.length - 1;
+      const launched = new Date(Date.now() - (isNew ? 3 + Math.floor(rand() * 10) : 160 + Math.floor(rand() * 60)) * 86400000);
       const product = (await queryOne<{ id: string }>(
-        `insert into products (brand_id, title, product_type, category, status, season, tags)
-         values ($1, $2, $3, $3, 'ACTIVE', $4, $5) returning id`,
-        [brandId, style, cat.name, isNew ? "SS27" : "FW26", isNew ? ["SS27", "new"] : ["FW26"]],
+        `insert into products (brand_id, title, handle, product_type, category, status, season, tags, created_at_shopify)
+         values ($1, $2, $3, $4, $4, 'ACTIVE', $5, $6, $7) returning id`,
+        [brandId, style, slug(style), cat.name, isNew ? "SS27" : "FW26", isNew ? ["SS27", "new"] : ["FW26"], launched],
       ))!;
       const colours = [...COLOURS].sort(() => rand() - 0.5).slice(0, 2 + Math.floor(rand() * 2));
       for (const colour of colours) {
-        const popularity = 0.25 + rand() * 1.1;
+        // A few colours are overbought (stock to clear) or broken online (sizes missing in the warehouse).
+        const roll = isNew ? 1 : rand();
+        const situation = roll < 0.1 ? "broken" : roll < 0.2 ? "heavy" : null;
+        const popularity = situation === "heavy" ? 0.15 + rand() * 0.15 : 0.25 + rand() * 1.1;
         for (const [i, size] of cat.sizes.entries()) {
           skuCounter += 1;
           const row = await queryOne<{ id: string }>(
@@ -110,7 +129,7 @@ async function main() {
              values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
             [brandId, product.id, `HP-${skuCounter}`, `${colour} / ${size}`, colour, size, cat.price, Math.round(cat.price * 0.32)],
           );
-          variants.push({ id: row!.id, size, share: cat.curve[i]!, price: cat.price, popularity, isNew, productId: product.id });
+          variants.push({ id: row!.id, size, share: cat.curve[i]!, price: cat.price, popularity, isNew, productId: product.id, colour, situation, sizeIndex: i });
         }
       }
     }
@@ -121,19 +140,21 @@ async function main() {
   const thisMonday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)));
   const weekStart = (weeksAgo: number) => new Date(thisMonday.getTime() - weeksAgo * 7 * 86400000);
 
-  const orders: { id: string; channel: string; location_id: string | null; created_at: string }[] = [];
+  const orders: { id: string; channel: string; location_id: string | null; created_at: string; region_code: string | null }[] = [];
   const lines: { order_id: string; variant_id: string; quantity: number; net_quantity: number; net_amount: number }[] = [];
   const snapshots: { week_start: string; variant_id: string; location_id: string; on_hand: number }[] = [];
   const levels: { variant_id: string; location_id: string; available: number; on_hand: number; incoming: number }[] = [];
   const orderIdFor = new Map<string, string>();
+  const regionOfStore = new Map(stores.map((s) => [s.id, s.region]));
   const orderFor = (channel: string, locationId: string | null, day: Date) => {
-    const k = `${channel}|${locationId}|${day.toISOString().slice(0, 10)}`;
+    const region = locationId ? regionOfStore.get(locationId) ?? null : onlineRegion();
+    const k = `${channel}|${locationId ?? region}|${day.toISOString().slice(0, 10)}`;
     let id = orderIdFor.get(k);
     if (!id) {
       id = crypto.randomUUID();
       orderIdFor.set(k, id);
       const at = new Date(day.getTime() + (10 + Math.floor(rand() * 9)) * 3600000);
-      orders.push({ id, channel, location_id: locationId, created_at: at.toISOString() });
+      orders.push({ id, channel, location_id: locationId, created_at: at.toISOString(), region_code: region });
     }
     return id;
   };
@@ -171,10 +192,51 @@ async function main() {
       const units = poisson(1.4 * v.popularity * v.share * 5);
       if (units) sell("online", null, w, v, units);
     }
-    const wh = Math.round(v.popularity * v.share * 420 * (0.3 + rand())) + (rand() < 0.1 ? 0 : 4);
+    let wh = Math.round(v.popularity * v.share * 420 * (0.3 + rand())) + (rand() < 0.1 ? 0 : 4);
+    if (v.situation === "heavy") wh = Math.round(wh * 6 + 60);
+    if (v.situation === "broken" && v.sizeIndex !== 1 && v.sizeIndex !== 2) wh = 0;
     if (wh === 0) warehouseOut += 1;
     levels.push({ variant_id: v.id, location_id: warehouse, available: wh, on_hand: wh, incoming: 0 });
   }
+  // This week so far, sale by sale, so the site's regional order has something to react to.
+  // Each region has two local favourites that sell four times as well there.
+  const regionsInPlay = [...new Set([...stores.map((s) => s.region), ...ONLINE_REGIONS.map(([c]) => c).filter(Boolean)])];
+  const sellable = variants.filter((v) => !v.isNew || rand() < 0.8);
+  const options = [...new Set(sellable.map((v) => `${v.productId}|${v.colour}`))];
+  const favourites = new Map(regionsInPlay.map((r) => [r, new Set([pick(options), pick(options)])]));
+  const liveStart = Math.min(thisMonday.getTime(), now.getTime() - 72 * 3600000);
+  const pickVariant = (region: string | null) => {
+    const favs = region ? favourites.get(region) : undefined;
+    for (let tries = 0; tries < 40; tries++) {
+      const v = pick(sellable);
+      const weight = v.popularity * v.share * 5 * (favs?.has(`${v.productId}|${v.colour}`) ? 4 : 1) * (v.isNew ? 1.6 : 1);
+      if (rand() < weight / 8) return v;
+    }
+    return pick(sellable);
+  };
+  let liveUnits = 0;
+  for (let t = liveStart; t < now.getTime(); t += 3600000) {
+    const hour = new Date(t).getUTCHours();
+    const open = hour >= 14 || hour <= 2; // roughly 10am to 10pm on the east coast
+    const channels: { locationId: string | null; region: string | null; rate: number }[] = [
+      ...stores.map((s) => ({ locationId: s.id, region: s.region, rate: open ? s.strength * 0.9 : 0 })),
+      { locationId: null, region: null, rate: open ? 3.2 : 1.1 },
+    ];
+    for (const c of channels) {
+      const n = poisson(c.rate);
+      for (let i = 0; i < n; i++) {
+        const at = new Date(t + Math.floor(rand() * 3600000));
+        if (at > now) continue;
+        const region = c.locationId ? c.region : onlineRegion();
+        const v = pickVariant(region);
+        const id = crypto.randomUUID();
+        orders.push({ id, channel: c.locationId ? "pos" : "online", location_id: c.locationId, created_at: at.toISOString(), region_code: region });
+        lines.push({ order_id: id, variant_id: v.id, quantity: 1, net_quantity: 1, net_amount: v.price });
+        liveUnits += 1;
+      }
+    }
+  }
+
   // New drops: warehouse stock only.
   for (const v of variants.filter((x) => x.isNew)) {
     const units = Math.round(v.share * 300 * (0.6 + rand()));
@@ -182,9 +244,9 @@ async function main() {
   }
 
   await insertJson(
-    `insert into orders (id, brand_id, channel, location_id, created_at, name)
-     select r.id, $1, r.channel, r.location_id, r.created_at, null
-       from jsonb_to_recordset($2::jsonb) as r(id uuid, channel text, location_id uuid, created_at timestamptz)`,
+    `insert into orders (id, brand_id, channel, location_id, created_at, name, region_code)
+     select r.id, $1, r.channel, r.location_id, r.created_at, null, r.region_code
+       from jsonb_to_recordset($2::jsonb) as r(id uuid, channel text, location_id uuid, created_at timestamptz, region_code text)`,
     orders,
     [brandId],
   );
@@ -219,6 +281,16 @@ async function main() {
     [brandId],
   );
 
+  const regions = await ensureRegions(brandId);
+  // A merchandiser's call to show: the newest outerwear drop pinned everywhere.
+  const pinned = await queryOne<{ id: string }>(
+    `select p.id from products p where p.brand_id = $1 and p.category = 'Outerwear' and 'new' = any(p.tags) limit 1`,
+    [brandId],
+  );
+  if (pinned) {
+    await query(`insert into merch_overrides (brand_id, product_id, action, note) values ($1, $2, 'pin', 'Launch week')`, [brandId, pinned.id]);
+  }
+
   const password = process.env.DEMO_PASSWORD || randomToken(12);
   const user = await queryOne<{ id: string }>(
     `insert into users (email, name, password_hash) values ($1, 'Demo User', $2)
@@ -228,7 +300,7 @@ async function main() {
   await query(`insert into memberships (user_id, brand_id, role) values ($1, $2, 'owner') on conflict do nothing`, [user!.id, brandId]);
 
   console.log(`Seeded ${BRAND}: ${stores.length} stores, ${variants.length} SKUs, ${orders.length} orders, ${lines.length} units sold.`);
-  console.log(`${warehouseOut} SKUs are out of stock in the warehouse.`);
+  console.log(`${warehouseOut} SKUs are out of stock in the warehouse. ${liveUnits} units sold this week so far, across ${regions.length} regions.`);
   console.log(`Sign in as ${email}${process.env.DEMO_PASSWORD ? " with DEMO_PASSWORD" : ` with password: ${password}`}`);
 }
 

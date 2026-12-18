@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const MODULES = [
   { href: "/trading", label: "Trading" },
   { href: "/allocation", label: "Allocation" },
+  { href: "/merchandising", label: "Merchandising" },
 ];
 
 export function ModuleNav() {
@@ -17,9 +18,6 @@ export function ModuleNav() {
           {m.label}
         </Link>
       ))}
-      <span className="module soon" title="Push-and-pull merchandising and marketing is the next module">
-        Merchandising<sup>Next</sup>
-      </span>
     </nav>
   );
 }

@@ -1,3 +1,5 @@
+import { regionCode } from "../merch/regions";
+
 /**
  * Pure mappings from Shopify GraphQL nodes (as they appear in bulk JSONL) to
  * Operator rows. Kept free of I/O so they can be tested on their own.
@@ -14,6 +16,7 @@ export type ProductRow = {
   category: string;
   season: string | null;
   created_at: string | null;
+  image_url: string | null;
 };
 
 export type VariantRow = {
@@ -44,6 +47,8 @@ export type OrderRow = {
   location_shopify_id: string | null;
   created_at: string;
   cancelled_at: string | null;
+  /** "CA-ON" from the shipping address, only when the brand allows Operator to read it. */
+  ship_region_code: string | null;
 };
 
 export type OrderLineRow = {
@@ -108,6 +113,7 @@ export function mapProduct(node: Json): ProductRow {
     category: productType ?? "Uncategorised",
     season: parseSeason(tags),
     created_at: str(node.createdAt),
+    image_url: str(obj(obj(obj(node.featuredMedia)?.preview)?.image)?.url),
   };
 }
 
@@ -154,6 +160,7 @@ export function classifyChannel(node: Json): OrderRow["channel"] {
 }
 
 export function mapOrder(node: Json): OrderRow {
+  const ship = obj(node.shippingAddress);
   return {
     shopify_id: String(node.id),
     name: str(node.name),
@@ -161,7 +168,61 @@ export function mapOrder(node: Json): OrderRow {
     location_shopify_id: str(obj(node.retailLocation)?.id),
     created_at: String(node.createdAt),
     cancelled_at: str(node.cancelledAt),
+    ship_region_code: ship ? regionCode(str(ship.countryCodeV2) ?? str(ship.countryCode), str(ship.provinceCode)) : null,
   };
+}
+
+const gid = (type: string, id: unknown) => {
+  if (typeof id === "string" && id.startsWith("gid://")) return id;
+  return typeof id === "number" || (typeof id === "string" && /^\d+$/.test(id)) ? `gid://shopify/${type}/${id}` : null;
+};
+
+/**
+ * An orders/create webhook body (REST JSON) as Operator rows. Only the
+ * shipping province and country are read, and only when the brand allows it;
+ * no names, emails, phones or street addresses are kept.
+ */
+export function mapOrderWebhook(body: Json, options: { shippingRegion: boolean }): { order: OrderRow; lines: OrderLineRow[] } {
+  const orderGid = str(body.admin_graphql_api_id) ?? gid("Order", body.id) ?? String(body.id);
+  const locationGid = gid("Location", body.location_id);
+  const channel: OrderRow["channel"] = obj(body.company)
+    ? "wholesale"
+    : locationGid || body.source_name === "pos"
+      ? "pos"
+      : typeof body.source_name === "string"
+        ? "online"
+        : "other";
+  const ship = obj(body.shipping_address);
+  const order: OrderRow = {
+    shopify_id: orderGid,
+    name: str(body.name),
+    channel,
+    location_shopify_id: locationGid,
+    created_at: str(body.created_at) ?? new Date().toISOString(),
+    cancelled_at: str(body.cancelled_at),
+    ship_region_code: options.shippingRegion && ship ? regionCode(str(ship.country_code), str(ship.province_code)) : null,
+  };
+  const lines: OrderLineRow[] = [];
+  for (const line of Array.isArray(body.line_items) ? (body.line_items as Json[]) : []) {
+    const id = str(line.admin_graphql_api_id) ?? gid("LineItem", line.id);
+    if (!id) continue;
+    const quantity = num(line.quantity) ?? 0;
+    const current = num(line.current_quantity) ?? quantity;
+    const discounts = (Array.isArray(line.discount_allocations) ? (line.discount_allocations as Json[]) : []).reduce(
+      (sum, d) => sum + (num(d.amount) ?? 0),
+      0,
+    );
+    const total = (num(line.price) ?? 0) * quantity - discounts;
+    lines.push({
+      shopify_id: id,
+      order_shopify_id: orderGid,
+      variant_shopify_id: gid("ProductVariant", line.variant_id),
+      quantity,
+      net_quantity: current,
+      net_amount: quantity > 0 ? Math.round((total * current * 100) / quantity) / 100 : 0,
+    });
+  }
+  return { order, lines };
 }
 
 export function mapOrderLine(node: Json): OrderLineRow {

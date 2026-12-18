@@ -4,6 +4,7 @@ export const BULK_PRODUCTS = `{
   products {
     edges { node {
       id title handle productType vendor status tags createdAt
+      featuredMedia { preview { image { url } } }
       variants { edges { node {
         id sku title price
         selectedOptions { name value }
@@ -28,14 +29,16 @@ export const BULK_INVENTORY = `{
 }`;
 
 /** Orders created or updated since a timestamp (ISO 8601). */
-export function bulkOrdersSince(since: Date): string {
+export function bulkOrdersSince(since: Date, options: { shippingRegion?: boolean } = {}): string {
   const iso = since.toISOString();
+  // Province and country only, and only when the brand has allowed address access.
+  const ship = options.shippingRegion ? "\n      shippingAddress { provinceCode countryCodeV2 }" : "";
   return `{
   orders(query: "updated_at:>='${iso}'") {
     edges { node {
       id name createdAt cancelledAt sourceName
       retailLocation { id }
-      purchasingEntity { __typename }
+      purchasingEntity { __typename }${ship}
       lineItems { edges { node {
         id quantity currentQuantity
         variant { id }

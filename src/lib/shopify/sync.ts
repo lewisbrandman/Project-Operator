@@ -1,9 +1,11 @@
 import { audit } from "../audit";
 import { query, queryOne } from "../db";
+import { env } from "../env";
 import { enqueueJob, type Job } from "../jobs";
+import { ensureRegions } from "../merch/load";
 import { fetchBulkStatus, startBulkQuery, streamJsonl, type BulkKind } from "./bulk";
 import { adminGraphql } from "./client";
-import { ingestInventory, ingestOrders, ingestProducts, snapshotInventory } from "./ingest";
+import { ingestInventory, ingestOrderWebhook, ingestOrders, ingestProducts, snapshotInventory } from "./ingest";
 import { classifyLocation } from "./mappers";
 import { BULK_INVENTORY, BULK_PRODUCTS, LOCATIONS, bulkOrdersSince } from "./queries";
 import type { ShopRecord } from "./tokens";
@@ -68,6 +70,7 @@ export async function runSync(job: Job) {
   const shop = await shopById(String(job.payload.shopId));
   const full = job.payload.full === true;
   const locations = await syncLocations(shop);
+  await ensureRegions(shop.brandId);
   const last = await queryOne<{ last_synced_at: Date | null }>(`select last_synced_at from shops where id = $1`, [shop.id]);
   const since =
     full || !last?.last_synced_at
@@ -77,7 +80,7 @@ export async function runSync(job: Job) {
   const started: Record<BulkKind, string> = {
     products: await startBulkQuery(shop, "products", BULK_PRODUCTS),
     inventory: await startBulkQuery(shop, "inventory", BULK_INVENTORY),
-    orders: await startBulkQuery(shop, "orders", bulkOrdersSince(since)),
+    orders: await startBulkQuery(shop, "orders", bulkOrdersSince(since, { shippingRegion: env().SHOPIFY_READ_SHIPPING_REGION })),
   };
   for (const id of Object.values(started)) {
     await enqueueJob("shopify.bulk.poll", { shopId: shop.id, bulkOperationId: id }, {
@@ -160,6 +163,8 @@ export async function handleWebhook(job: Job) {
     await enqueueJob("shopify.bulk.poll", { shopId: shopRow.id, bulkOperationId: String(body.admin_graphql_api_id) }, {
       brandId: shopRow.brand_id,
     });
+  } else if (topic === "orders/create") {
+    await ingestOrderWebhook(shopRow.brand_id, body, { shippingRegion: env().SHOPIFY_READ_SHIPPING_REGION });
   } else if (topic === "inventory_levels/update") {
     // The payload uses REST ids and carries only "available".
     await query(

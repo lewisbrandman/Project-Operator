@@ -167,6 +167,78 @@ describe.skipIf(!url)("database flow", () => {
     ]);
   });
 
+  it("moves a style to the top of its region the moment a sale arrives by webhook", async () => {
+    const { ingestInventory, ingestOrderWebhook, ingestProducts } = await import("@/lib/shopify/ingest");
+    const { ensureRegions, rankForBrand } = await import("@/lib/merch/load");
+    await db.query(`update locations set country = 'CA', region = 'ON' where id = $1`, [ids.s1]);
+    await db.query(`update locations set country = 'US', region = 'NY' where id = $1`, [ids.s2]);
+    await db.query(`update products set handle = 'crew-tee' where brand_id = $1`, [brandId]);
+    const sizes = ["S", "M", "L"];
+    await ingestProducts(
+      brandId,
+      lines([
+        { id: "gid://shopify/Product/20", title: "Pique Polo", handle: "pique-polo", productType: "Polos", status: "ACTIVE" },
+        ...sizes.map((size, i) => ({
+          id: `gid://shopify/ProductVariant/${600 + i}`,
+          __parentId: "gid://shopify/Product/20",
+          price: "90.00",
+          selectedOptions: [{ name: "Color", value: "Black" }, { name: "Size", value: size }],
+          inventoryItem: { id: `gid://shopify/InventoryItem/${700 + i}` },
+        })),
+      ]),
+    );
+    await ingestInventory(
+      brandId,
+      lines(
+        sizes.map((_, i) => ({
+          id: `gid://shopify/InventoryLevel/${800 + i}`,
+          __parentId: `gid://shopify/InventoryItem/${700 + i}`,
+          location: { id: "gid://shopify/Location/1" },
+          quantities: [{ name: "available", quantity: 30 }],
+        })),
+      ),
+    );
+    const regions = await ensureRegions(brandId);
+    expect(regions.map((r) => r.code)).toEqual(["US-NY", "CA-ON"]);
+
+    // A shopper buys the polo in the New York store.
+    const written = await ingestOrderWebhook(
+      brandId,
+      {
+        id: 5001,
+        admin_graphql_api_id: "gid://shopify/Order/5001",
+        name: "#5001",
+        created_at: new Date().toISOString(),
+        source_name: "pos",
+        location_id: 3,
+        line_items: [{ id: 9001, variant_id: 601, quantity: 1, price: "90.00", discount_allocations: [] }],
+      },
+      { shippingRegion: false },
+    );
+    expect(written).toMatchObject({ channel: "pos", lines: 1 });
+    const order = await db.queryOne<{ region_code: string; location_id: string }>(`select region_code, location_id from orders where shopify_id = 'gid://shopify/Order/5001'`);
+    expect(order).toEqual({ region_code: "US-NY", location_id: ids.s2 });
+
+    const ny = (await rankForBrand(brandId, { regionCode: "US-NY" })).ranking;
+    expect(ny.items[0]).toMatchObject({ block: "just_sold", badge: "Just sold in New York" });
+    expect(ny.items[0]!.item.title).toBe("Pique Polo");
+    const on = (await rankForBrand(brandId, { regionCode: "CA-ON" })).ranking;
+    expect(on.items.find((i) => i.item.title === "Pique Polo")!.block).not.toBe("just_sold");
+
+    // The storefront asks for New York's order and gets the polo first, with no sales figures.
+    await db.query(`insert into shops (brand_id, shop_domain) values ($1, 'test-shop.myshopify.com')`, [brandId]);
+    const { GET } = await import("@/app/api/storefront/rail/route");
+    const { NextRequest } = await import("next/server");
+    const res = await GET(new NextRequest("http://localhost/api/storefront/rail?shop=test-shop&count=4", { headers: { "x-vercel-ip-country": "US", "x-vercel-ip-country-region": "NY" } }));
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    const body = (await res.json()) as { region: { code: string }; items: { handle: string; badge: string; variantId: string }[] };
+    expect(body.region.code).toBe("US-NY");
+    expect(body.items[0]).toMatchObject({ handle: "pique-polo", badge: "Just sold in New York" });
+    expect(JSON.stringify(body)).not.toMatch(/units|reason|score/i);
+    const missing = await GET(new NextRequest("http://localhost/api/storefront/rail?shop=nobody"));
+    expect(missing.status).toBe(404);
+  });
+
   it("retries a failing job with backoff and gives up after its attempts", async () => {
     const { enqueueJob, runJobs } = await import("@/lib/jobs");
     const id = await enqueueJob("test.fail", {}, { maxAttempts: 2 });

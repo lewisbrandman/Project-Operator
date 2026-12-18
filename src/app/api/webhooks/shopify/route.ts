@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { query, queryOne } from "@/lib/db";
+import { env } from "@/lib/env";
 import { enqueueJob } from "@/lib/jobs";
+import { ingestOrderWebhook } from "@/lib/shopify/ingest";
 import { verifyWebhookHmac } from "@/lib/shopify/webhooks";
 
 /**
@@ -28,6 +30,16 @@ export async function POST(request: NextRequest) {
     await query(`delete from shops where shop_domain = $1`, [shop]);
     await audit({ brandId: brand?.brand_id ?? null, actor: "shopify", action: "privacy.shop/redact", subject: shop });
     return NextResponse.json({ ok: true });
+  }
+
+  // A sale is written straight away so its style rises in its region within seconds, not at the next job run.
+  if (topic === "orders/create" && brand) {
+    try {
+      await ingestOrderWebhook(brand.brand_id, body, { shippingRegion: env().SHOPIFY_READ_SHIPPING_REGION });
+      return NextResponse.json({ ok: true });
+    } catch (error) {
+      console.error("orders/create inline write failed; queued instead", error);
+    }
   }
 
   await enqueueJob(

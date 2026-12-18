@@ -1,0 +1,292 @@
+import { regionFor } from "./regions";
+import type { Block, Call, MerchItem, MerchOverride, MerchPolicy, Ranking, RankedItem, Region, SaleBucket } from "./types";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** Weight of a sale that is ageHours old: 1 now, a half after one half-life, a quarter after two. */
+export function decay(ageHours: number, halfLifeHours: number) {
+  return Math.pow(0.5, Math.max(0, ageHours) / Math.max(1, halfLifeHours));
+}
+
+/** "4 min ago", "3 h ago", "2 days ago". */
+export function ago(at: Date, now: Date) {
+  const ms = Math.max(0, now.getTime() - at.getTime());
+  if (ms < HOUR) return `${Math.max(1, Math.round(ms / 60_000))} min ago`;
+  if (ms < DAY) return `${Math.round(ms / HOUR)} h ago`;
+  const days = Math.round(ms / DAY);
+  return days === 1 ? "1 day ago" : `${days} days ago`;
+}
+
+type Stats = {
+  regionalHeat: number;
+  nationalHeat: number;
+  regionalUnits24h: number;
+  regionalUnits7d: number;
+  nationalUnits7d: number;
+  lastSoldInRegion: Date | null;
+};
+
+function salesStats(sales: SaleBucket[], regions: Region[], region: Region | null, policy: MerchPolicy, now: Date) {
+  const stats = new Map<string, Stats>();
+  const regionOf = new Map<string | null, string | null>();
+  for (const sale of sales) {
+    if (sale.units <= 0) continue;
+    let s = stats.get(sale.key);
+    if (!s) {
+      s = { regionalHeat: 0, nationalHeat: 0, regionalUnits24h: 0, regionalUnits7d: 0, nationalUnits7d: 0, lastSoldInRegion: null };
+      stats.set(sale.key, s);
+    }
+    const ageHours = (now.getTime() - sale.lastAt.getTime()) / HOUR;
+    const weight = sale.units * decay(ageHours, policy.halfLifeHours);
+    s.nationalHeat += weight;
+    if (ageHours <= 24 * 7) s.nationalUnits7d += sale.units;
+
+    if (!regionOf.has(sale.regionCode)) regionOf.set(sale.regionCode, regionFor(sale.regionCode, regions)?.code ?? null);
+    const inRegion = region === null || regionOf.get(sale.regionCode) === region.code;
+    if (!inRegion) continue;
+    s.regionalHeat += weight;
+    if (ageHours <= 24) s.regionalUnits24h += sale.units;
+    if (ageHours <= 24 * 7) s.regionalUnits7d += sale.units;
+    if (!s.lastSoldInRegion || sale.lastAt > s.lastSoldInRegion) s.lastSoldInRegion = sale.lastAt;
+  }
+  return stats;
+}
+
+/** The most specific override wins: this region and colour, this region, every region and this colour, every region. */
+export function overrideFor(item: MerchItem, overrides: MerchOverride[], region: Region | null): MerchOverride | null {
+  let best: MerchOverride | null = null;
+  let bestRank = -1;
+  for (const o of overrides) {
+    if (o.productId !== item.productId) continue;
+    if (o.color !== "" && o.color !== item.color) continue;
+    if (o.regionCode !== null && o.regionCode !== region?.code) continue;
+    const rank = (o.regionCode !== null ? 2 : 0) + (o.color !== "" ? 1 : 0);
+    if (rank > bestRank) {
+      best = o;
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
+export function newness(item: MerchItem, policy: MerchPolicy, now: Date) {
+  if (item.launchedAt) {
+    const days = (now.getTime() - item.launchedAt.getTime()) / DAY;
+    return days < 0 ? 1 : days < policy.newDays ? 1 - days / policy.newDays : 0;
+  }
+  return item.taggedNew ? 1 : 0;
+}
+
+/** Null when nothing sold in four weeks. */
+export function coverWeeks(item: MerchItem): number | null {
+  return item.weeklyUnits > 0 ? item.unitsTotal / item.weeklyUnits : null;
+}
+
+export function stockGuard(item: MerchItem, policy: MerchPolicy): string | null {
+  const sizeShare = item.sizesTotal > 0 ? item.sizesOnline / item.sizesTotal : 0;
+  if (sizeShare < policy.minSizeShare) {
+    return item.sizesTotal > 1 ? `only ${item.sizesOnline} of ${item.sizesTotal} sizes online` : "out of stock online";
+  }
+  if (item.unitsOnline < policy.minUnits) return `${item.unitsOnline} ${item.unitsOnline === 1 ? "unit" : "units"} online`;
+  return null;
+}
+
+type Work = Omit<RankedItem, "position" | "block" | "reason" | "badge" | "flags"> & {
+  block: Block | null;
+  guard: string | null;
+  fresh: number;
+  flags: string[];
+};
+
+/**
+ * Ranks every item for one region (null for everywhere).
+ *
+ * Order on the page: pins, then the styles that sold in the region most
+ * recently (a sale puts a style in the first of these places at once), then
+ * the rest by score with a style that needs clearing in every Nth place, then
+ * buried styles, then styles the stock guard holds back. Hidden styles are
+ * listed last and never reach the site.
+ */
+export function rankRegion(args: {
+  items: MerchItem[];
+  sales: SaleBucket[];
+  overrides: MerchOverride[];
+  regions: Region[];
+  region: Region | null;
+  policy: MerchPolicy;
+  now: Date;
+}): Ranking {
+  const { items, region, policy, now } = args;
+  const stats = salesStats(args.sales, args.regions, region, policy, now);
+  const empty: Stats = { regionalHeat: 0, nationalHeat: 0, regionalUnits24h: 0, regionalUnits7d: 0, nationalUnits7d: 0, lastSoldInRegion: null };
+  let maxRegional = 0;
+  let maxNational = 0;
+  for (const s of stats.values()) {
+    maxRegional = Math.max(maxRegional, s.regionalHeat);
+    maxNational = Math.max(maxNational, s.nationalHeat);
+  }
+
+  const work: Work[] = items.map((item) => {
+    const s = stats.get(item.key) ?? empty;
+    const fresh = newness(item, policy, now);
+    const override = overrideFor(item, args.overrides, region);
+    let score =
+      policy.regionalWeight * (maxRegional > 0 ? s.regionalHeat / maxRegional : 0) +
+      policy.nationalWeight * (maxNational > 0 ? s.nationalHeat / maxNational : 0) +
+      policy.newnessWeight * fresh;
+    if (override?.action === "push") score += 1;
+    return {
+      item,
+      ...s,
+      score,
+      fresh,
+      coverWeeks: coverWeeks(item),
+      override,
+      guard: stockGuard(item, policy),
+      call: "hold" as Call,
+      block: null,
+      flags: [],
+    };
+  });
+
+  // Calls. Push goes to the hottest share of styles that are selling and in stock.
+  const selling = work
+    .filter((w) => !w.guard && (w.regionalHeat > 0 || w.nationalHeat > 0))
+    .sort((a, b) => b.score - a.score);
+  const pushKeys = new Set(selling.slice(0, Math.ceil(selling.length * policy.pushShare)).map((w) => w.item.key));
+  for (const w of work) {
+    if (w.guard) w.call = "pull";
+    else if (pushKeys.has(w.item.key) || w.override?.action === "push") w.call = "push";
+    else if (w.fresh === 0 && (w.coverWeeks === null ? w.item.unitsTotal > 0 : w.coverWeeks > policy.clearCoverWeeks)) w.call = "clear";
+    else w.call = "hold";
+  }
+
+  // Blocks.
+  const windowStart = now.getTime() - policy.justSoldHours * HOUR;
+  for (const w of work) {
+    const action = w.override?.action;
+    if (action === "hide") w.block = "hidden";
+    else if (action === "pin") w.block = "pinned";
+    else if (w.guard) w.block = "pulled";
+    else if (action === "bury") w.block = "buried";
+  }
+  const recent = work
+    .filter((w) => w.block === null && w.lastSoldInRegion && w.lastSoldInRegion.getTime() >= windowStart)
+    .sort((a, b) => b.lastSoldInRegion!.getTime() - a.lastSoldInRegion!.getTime() || b.score - a.score);
+  for (const w of recent.slice(0, Math.max(0, policy.justSoldSlots))) w.block = "just_sold";
+  for (const w of work) if (w.block === null) w.block = "ranked";
+
+  const byScore = (a: Work, b: Work) =>
+    b.score - a.score || b.nationalUnits7d - a.nationalUnits7d || a.item.title.localeCompare(b.item.title) || a.item.key.localeCompare(b.item.key);
+  const inBlock = (block: Block) => work.filter((w) => w.block === block);
+
+  const pinned = inBlock("pinned").sort((a, b) => a.override!.createdAt.getTime() - b.override!.createdAt.getTime());
+  const justSold = inBlock("just_sold").sort(
+    (a, b) => b.lastSoldInRegion!.getTime() - a.lastSoldInRegion!.getTime() || byScore(a, b),
+  );
+  const ranked: Work[] = [];
+  const rankedAll = inBlock("ranked");
+  if (policy.clearEvery > 0) {
+    const main = rankedAll.filter((w) => w.call !== "clear").sort(byScore);
+    // The most stock-heavy first; nothing sold in four weeks counts as the most.
+    const clears = rankedAll
+      .filter((w) => w.call === "clear")
+      .sort((a, b) => (b.coverWeeks ?? Infinity) - (a.coverWeeks ?? Infinity) || b.item.unitsTotal - a.item.unitsTotal || byScore(a, b));
+    while (main.length || clears.length) {
+      const slot = ranked.length + 1;
+      const next = (slot % policy.clearEvery === 0 && clears.length) || !main.length ? clears.shift() : main.shift();
+      ranked.push(next!);
+    }
+  } else {
+    ranked.push(...rankedAll.sort(byScore));
+  }
+  const ordered = [
+    ...pinned,
+    ...justSold,
+    ...ranked,
+    ...inBlock("buried").sort(byScore),
+    ...inBlock("pulled").sort(byScore),
+    ...inBlock("hidden").sort(byScore),
+  ];
+
+  const where = region ? `in ${region.name}` : "";
+  let position = 0;
+  const out: RankedItem[] = ordered.map((w) => {
+    const block = w.block!;
+    const flags = [...w.flags];
+    if (block === "pinned" && w.guard) flags.push(`Pinned, but ${w.guard}`);
+    if (w.override?.action === "push" && w.guard) flags.push(`Pushed by hand, held back: ${w.guard}`);
+    if (block === "pulled" && w.lastSoldInRegion && w.lastSoldInRegion.getTime() >= windowStart) {
+      flags.push(`Sold ${where ? where + " " : ""}${ago(w.lastSoldInRegion, now)}, held back: ${w.guard}`);
+    }
+    const soldRecently = !!w.lastSoldInRegion && w.lastSoldInRegion.getTime() >= windowStart;
+    let badge: string | null = null;
+    if (policy.showBadges && block !== "hidden" && block !== "pulled") {
+      if ((block === "just_sold" || block === "pinned") && soldRecently) badge = region ? `Just sold in ${region.name}` : "Just sold";
+      else if (w.call === "push") badge = region ? `Trending in ${region.name}` : "Trending";
+      else if (w.fresh > 0) badge = "New";
+    }
+    return {
+      item: w.item,
+      position: block === "hidden" ? 0 : ++position,
+      block,
+      call: w.call,
+      score: Math.round(w.score * 1000) / 1000,
+      regionalHeat: Math.round(w.regionalHeat * 100) / 100,
+      nationalHeat: Math.round(w.nationalHeat * 100) / 100,
+      regionalUnits24h: w.regionalUnits24h,
+      regionalUnits7d: w.regionalUnits7d,
+      nationalUnits7d: w.nationalUnits7d,
+      lastSoldInRegion: w.lastSoldInRegion,
+      coverWeeks: w.coverWeeks === null ? null : Math.round(w.coverWeeks * 10) / 10,
+      override: w.override,
+      reason: reasonFor(w, block, region, policy, now),
+      badge,
+      flags,
+    };
+  });
+  return { region, generatedAt: now, items: out };
+}
+
+function reasonFor(w: Work, block: Block, region: Region | null, policy: MerchPolicy, now: Date): string {
+  const where = region ? ` in ${region.name}` : "";
+  const scope = w.override?.regionCode ? where : " everywhere";
+  if (block === "hidden") return `Hidden from the site by hand${scope}`;
+  if (block === "pinned") return `Pinned by hand${scope}`;
+  if (block === "pulled") return `Held back: ${w.guard}`;
+  if (block === "buried") return `Buried by hand${scope}`;
+  if (block === "just_sold") return `Sold${where} ${ago(w.lastSoldInRegion!, now)}`;
+  if (w.override?.action === "push") return `Pushed by hand${scope}`;
+  if (w.call === "push") {
+    if (region && w.regionalUnits24h > 0) return `Hot: ${w.regionalUnits24h} sold${where} in 24 h, ${w.nationalUnits7d} everywhere in 7 days`;
+    if (region && w.regionalUnits7d > 0) return `Hot: ${w.regionalUnits7d} sold${where} in 7 days, ${w.nationalUnits7d} everywhere`;
+    return region ? `Hot everywhere: ${w.nationalUnits7d} sold in 7 days` : `Hot: ${w.nationalUnits7d} sold in 7 days`;
+  }
+  if (w.call === "clear") {
+    return w.coverWeeks === null
+      ? `Needs clearing: nothing sold in 4 weeks, ${w.item.unitsTotal} units in stock`
+      : `Needs clearing: ${Math.round(w.coverWeeks)} weeks of cover, more than ${policy.clearCoverWeeks}`;
+  }
+  if (w.fresh > 0 && w.item.launchedAt) {
+    const days = Math.max(0, Math.round((now.getTime() - w.item.launchedAt.getTime()) / DAY));
+    return `New: launched ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`}`;
+  }
+  if (w.fresh > 0) return "New";
+  if (w.regionalUnits7d > 0) return `Steady: ${w.regionalUnits7d} sold${where} in 7 days`;
+  return `No sales${where} in 7 days`;
+}
+
+/** What the storefront shows: one card per style, in stock online, never held back or hidden. */
+export function railFrom(ranking: Ranking, count: number): RankedItem[] {
+  const seen = new Set<string>();
+  const out: RankedItem[] = [];
+  for (const r of ranking.items) {
+    if (r.block === "hidden" || r.block === "pulled" || r.item.unitsOnline <= 0) continue;
+    if (seen.has(r.item.productId)) continue;
+    seen.add(r.item.productId);
+    out.push(r);
+    if (out.length >= count) break;
+  }
+  return out;
+}

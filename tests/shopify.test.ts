@@ -7,7 +7,9 @@ import {
   classifyLocation,
   gidType,
   mapInventoryLevel,
+  mapOrder,
   mapOrderLine,
+  mapOrderWebhook,
   mapProduct,
   mapVariant,
   parseSeason,
@@ -128,5 +130,66 @@ describe("mappers", () => {
     expect(classifyLocation({ name: "Laval Distribution Centre" })).toBe("warehouse");
     expect(classifyLocation({ name: "Online Store" })).toBe("online");
     expect(classifyLocation({ name: "Yorkdale" })).toBe("store");
+  });
+});
+
+describe("orders/create webhook", () => {
+  const body = {
+    id: 820982911946154500,
+    admin_graphql_api_id: "gid://shopify/Order/820982911946154500",
+    name: "#1042",
+    created_at: "2026-12-18T09:30:00-05:00",
+    cancelled_at: null,
+    source_name: "web",
+    location_id: null,
+    company: null,
+    email: "shopper@example.com",
+    shipping_address: { name: "A Shopper", address1: "1 Main St", province_code: "ON", country_code: "CA" },
+    line_items: [
+      { id: 1, admin_graphql_api_id: "gid://shopify/LineItem/1", variant_id: 42, quantity: 2, current_quantity: 2, price: "58.00", discount_allocations: [{ amount: "10.00" }] },
+      { id: 2, variant_id: null, quantity: 1, price: "5.00", discount_allocations: [] },
+    ],
+  };
+
+  it("maps an online order and keeps no personal data", () => {
+    const { order, lines } = mapOrderWebhook(body, { shippingRegion: false });
+    expect(order).toEqual({
+      shopify_id: "gid://shopify/Order/820982911946154500",
+      name: "#1042",
+      channel: "online",
+      location_shopify_id: null,
+      created_at: "2026-12-18T09:30:00-05:00",
+      cancelled_at: null,
+      ship_region_code: null,
+    });
+    expect(JSON.stringify({ order, lines })).not.toMatch(/shopper|Main St/);
+    expect(lines[0]).toEqual({
+      shopify_id: "gid://shopify/LineItem/1",
+      order_shopify_id: order.shopify_id,
+      variant_shopify_id: "gid://shopify/ProductVariant/42",
+      quantity: 2,
+      net_quantity: 2,
+      net_amount: 106,
+    });
+    expect(lines[1]!.variant_shopify_id).toBeNull();
+  });
+
+  it("reads the shipping province only when allowed", () => {
+    expect(mapOrderWebhook(body, { shippingRegion: true }).order.ship_region_code).toBe("CA-ON");
+  });
+
+  it("classifies store and wholesale orders", () => {
+    expect(mapOrderWebhook({ ...body, source_name: "pos", location_id: 655 }, { shippingRegion: false }).order).toMatchObject({
+      channel: "pos",
+      location_shopify_id: "gid://shopify/Location/655",
+    });
+    expect(mapOrderWebhook({ ...body, company: { id: 9 } }, { shippingRegion: false }).order.channel).toBe("wholesale");
+  });
+
+  it("reads product images and shipping regions from bulk rows", () => {
+    expect(mapProduct({ id: "gid://shopify/Product/1", title: "Tee", featuredMedia: { preview: { image: { url: "https://cdn.shopify.com/a.jpg" } } } }).image_url).toBe(
+      "https://cdn.shopify.com/a.jpg",
+    );
+    expect(mapOrder({ id: "gid://shopify/Order/1", createdAt: "2026-12-01T00:00:00Z", sourceName: "web", shippingAddress: { provinceCode: "QC", countryCodeV2: "CA" } }).ship_region_code).toBe("CA-QC");
   });
 });
