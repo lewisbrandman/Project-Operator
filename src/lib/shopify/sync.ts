@@ -2,6 +2,7 @@ import { audit } from "../audit";
 import { query, queryOne } from "../db";
 import { env } from "../env";
 import { enqueueJob, type Job } from "../jobs";
+import { purgeOldVisits } from "../marketing/visits";
 import { ensureRegions } from "../merch/load";
 import { fetchBulkStatus, startBulkQuery, streamJsonl, type BulkKind } from "./bulk";
 import { adminGraphql } from "./client";
@@ -190,4 +191,6 @@ export async function runNightly() {
     `select id, brand_id from shops where uninstalled_at is null and access_token_enc is not null`,
   );
   for (const shop of shops) await enqueueJob("shopify.sync", { shopId: shop.id }, { brandId: shop.brand_id });
+  // Anonymous visits are kept 30 days, no longer.
+  await purgeOldVisits();
 }

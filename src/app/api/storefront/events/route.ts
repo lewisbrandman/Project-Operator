@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { queryOne } from "@/lib/db";
+import { recordVisit } from "@/lib/marketing/visits";
 import { recordStorefrontEvents, StorefrontEvents } from "@/lib/merch/events";
 import { shopperRegion } from "@/lib/merch/storefront";
 import { normalizeShopDomain } from "@/lib/shopify/config";
@@ -7,7 +8,9 @@ import { normalizeShopDomain } from "@/lib/shopify/config";
 /**
  * Where the Operator web pixel sends what shoppers do with each style:
  * collection impressions, product views, adds to cart and purchases. Counts
- * go into hourly buckets by region; nothing about the shopper is kept.
+ * go into hourly buckets by region. When the pixel sends a browser id (only
+ * for shoppers who allow analytics), the events also join that shopper's
+ * visit, under a salted hash of the id; visits are deleted after 30 days.
  *
  * The pixel posts text/plain JSON so browsers send it without a preflight.
  */
@@ -58,5 +61,12 @@ export async function POST(request: NextRequest) {
   // Region from the host's geo headers only; a shopper can't set it.
   const region = shopperRegion(request.headers, new URLSearchParams());
   const counted = await recordStorefrontEvents(brand.brand_id, region, parsed.data.events);
+  if (parsed.data.sid) {
+    try {
+      await recordVisit(brand.brand_id, region, parsed.data.sid, parsed.data.events);
+    } catch (error) {
+      console.error("visit not recorded", error);
+    }
+  }
   return NextResponse.json({ counted }, { headers: CORS });
 }

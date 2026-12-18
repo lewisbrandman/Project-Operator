@@ -19,6 +19,7 @@ import { readFileSync } from "node:fs";
 import type { CatalogItem } from "./catalog";
 import { seedDemoCustomers } from "./demo-customers";
 import { seedDemoEngagement } from "./demo-engagement";
+import { seedDemoVisits } from "./demo-visits";
 
 const arg = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const catalog: CatalogItem[] | null = arg("--catalog") ? JSON.parse(readFileSync(arg("--catalog")!, "utf8")) : null;
@@ -333,6 +334,8 @@ async function main() {
   const engagement = await seedDemoEngagement(brandId, now);
   // Made-up customers behind the store and online orders, then their scores.
   const customers = await seedDemoCustomers(brandId, now);
+  // Made-up anonymous visits to the site.
+  const visits = await seedDemoVisits(brandId, now);
   // A merchandiser's call to show: the newest drop pinned everywhere.
   const pinned = await queryOne<{ id: string }>(
     `select p.id from products p where p.brand_id = $1 and 'new' = any(p.tags) order by p.created_at_shopify desc, p.title limit 1`,
@@ -352,7 +355,7 @@ async function main() {
 
   console.log(`Seeded ${BRAND}: ${stores.length} stores, ${variants.length} SKUs, ${orders.length} orders, ${lines.length} units sold.`);
   console.log(`${warehouseOut} SKUs are out of stock in the warehouse. ${liveUnits} units sold this week so far, across ${regions.length} regions. ${supplierCount} suppliers. ${engagement.buckets} engagement buckets.`);
-  console.log(`${customers.customers} demo customers on ${customers.identified} of ${customers.orders} orders; ${customers.scored} scored.`);
+  console.log(`${customers.customers} demo customers on ${customers.identified} of ${customers.orders} orders; ${customers.scored} scored. ${visits.visits} site visits.`);
   console.log(`Sign in as ${email}${process.env.DEMO_PASSWORD ? " with DEMO_PASSWORD" : ` with password: ${password}`}`);
 }
 

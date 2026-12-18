@@ -29,7 +29,7 @@ It has six tabs: Trading, Allocation, Merchandising, Suppliers, Finance and Mark
   9. **Front door** (off by default): in a region where under 40% of orders come from returning customers, a style family whose first-time buyers come back more than buyers like them is pushed, if 80% of its sizes are in stock online. It waits for a holdout test because it may mark good customers rather than make them.
 
   Engagement rules compare a style with the other styles in the same region, and only once it has 30 views in 7 days.
-- **Online engagement.** The web pixel in `extensions/operator-pixel` counts collection impressions, product views, adds to cart and purchases for each variant and posts them to `POST /api/storefront/events`. Operator keeps hourly counts per style, colour and region (`engagement_buckets`), with the region from the request's geo headers. It keeps no client id, IP address or anything else about the shopper. The pixel runs only for shoppers who allow analytics, and Operator turns it on at install with `webPixelCreate` (scopes `write_pixels`, `read_customer_events`). The table also takes `ga4` and `import` sources.
+- **Online engagement.** The web pixel in `extensions/operator-pixel` counts collection impressions, product views, adds to cart and purchases for each variant and posts them to `POST /api/storefront/events`. Operator keeps hourly counts per style, colour and region (`engagement_buckets`), with the region from the request's geo headers. These counts keep no browser id, IP address or anything else about the shopper (visits, below, are kept apart). The pixel runs only for shoppers who allow analytics, and Operator turns it on at install with `webPixelCreate` (scopes `write_pixels`, `read_customer_events`). The table also takes `ga4` and `import` sources.
 - **On the site.** `GET /api/storefront/rail?shop=…` returns the shopper's regional order: handles, variant ids and badges such as "Just sold in Ontario", never sales figures. The region comes from the host's geo headers (Vercel or Cloudflare), or from the market country. The theme app extension in `extensions/operator-storefront` adds an **Operator rail** block that draws the cards from the store's own product data, in the shopper's currency. To preview another region, add `?operator_region=CA-ON` to any store page.
 - **Marketing (customer lifetime value).** Orders carry Shopify's customer id and nothing else about the customer (scope `read_customers`; wholesale and guests carry none). Each night, and after each order sync, `refreshCustomerValues` in `src/lib/marketing/customers.ts`:
   - fits a modified BG/NBD model (a customer may stop after any order, the first included) and Gamma-Gamma on net spend, in `src/lib/marketing/ltv.ts`, with no Python needed;
@@ -38,6 +38,12 @@ It has six tabs: Trading, Allocation, Merchandising, Suppliers, Finance and Mark
   - measures how many store orders carry a customer, and each region's share of orders from returning customers.
 
   The tab shows segments, cohorts compared at equal age, front doors and regions, and three email lists (second order, win back the valuable, both channels) as CSVs of Shopify customer ids. Each list holds back a stable random 10–15% so its real effect can be measured. A `customers/redact` webhook removes the customer's id from orders and scores and keeps only a hash, so a later sync can't bring it back.
+- **Shoppers on the site (anonymous visits).** For shoppers who allow analytics, the pixel also sends Shopify's browser id and the page each visit starts on (path and the referring host). `recordVisit` in `src/lib/marketing/visits.ts` keeps the id only as a hash with the brand's own salt (`brands.visitor_salt`), joins events less than 30 minutes apart into one visit (`shopper_visits`, `visit_events`), and the nightly job deletes visits after 30 days. The pixel forgets the id if the shopper withdraws consent. From the last 14 days Operator learns:
+  - which first look leads to a purchase in the same visit, shrunk toward the average by 200 visits;
+  - which style shoppers who viewed one style went on to buy (lift over the average buying rate);
+  - where visits start, what sent them, and how often return visits buy.
+
+  When the storefront rail is asked with `sid`, it reorders the region's cards for that browser: styles that go with what it viewed first, then its favourite categories and what it looked at; anything it bought in the last 30 days drops out. One browser in ten, chosen by its hash and kept there, sees the region's order instead, and the **Shoppers on the site** view under Marketing compares the two groups' buying rate and sales per visit with a p-value.
 - **Suppliers.** Each supplier record holds:
   - terms: lead time, deposit, balance days, currency, minimum order;
   - delivery record: share of orders on time and actual lead time;
@@ -68,13 +74,14 @@ npm run jobs:work                    # in a second terminal: runs background job
 
 Sign in as `demo@operator.test` with the password the seed printed. Then go to **Allocation → Run replenishment**.
 
-To demo on a real brand's range, build a catalog from its public Shopify feed and seed on it. Only the products, colours, sizes, prices and photos are real; sales, stock, stores, suppliers and orders are still made up.
+To demo on a real brand's range, build a catalog from its public Shopify feed and seed on it. Only the products, colours, sizes, prices and photos are real; sales, stock, stores, suppliers, orders, customers and site visits are still made up.
 
 ```bash
 npx tsx scripts/catalog.ts --store www.psychobunny.com --out db/demo/psycho-bunny.json   # already saved in the repo
 npm run db:seed-demo -- --catalog db/demo/psycho-bunny.json --brand "Psycho Bunny (demo numbers)"
 npx tsx scripts/demo-engagement.ts      # redo only the made-up engagement; the seed already runs it
 npx tsx scripts/demo-customers.ts       # redo only the made-up customers and their scores; the seed already runs it
+npx tsx scripts/demo-visits.ts          # redo only the made-up site visits; the seed already runs it
 ```
 
 To create your own brand and owner login:

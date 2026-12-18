@@ -35,6 +35,11 @@
     if (d.category) url.searchParams.set("category", d.category);
     var preview = new URLSearchParams(location.search).get("operator_region");
     if (preview) url.searchParams.set("region", preview);
+    // Set by the Operator pixel, and only for shoppers who allow analytics.
+    try {
+      var sid = window.localStorage.getItem("operator_sid");
+      if (sid) url.searchParams.set("sid", sid);
+    } catch (e) {}
 
     var data;
     try {

@@ -4,6 +4,7 @@ import { fmt1, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
 import { FRONT_DOOR, LISTS, SEGMENT_TEXT } from "@/lib/marketing/customers";
 import { COHORT_AGES, cohorts, customerTotals, type FrontDoorRow as FrontDoorRowData, frontDoors, listSummaries, loadModel, segmentSummary } from "@/lib/marketing/queries";
 import { regionName } from "@/lib/merch/regions";
+import { MarketingViews } from "./MarketingViews";
 
 const monthLabel = (k: string) => new Date(`${k}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const fmtDay = (d: Date) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -28,6 +29,7 @@ export default async function MarketingPage() {
             <h1 className="display">Customers</h1>
             <p className="subtitle">Who buys, whether they come back, and what they are worth, from Shopify orders by customer.</p>
           </div>
+          <MarketingViews on="customers" />
         </div>
         <div className="panel empty">
           Not enough customers yet. Scores appear once at least 50 customers have orders with a Shopify customer attached; the next sync
@@ -67,9 +69,12 @@ export default async function MarketingPage() {
             alone: no names, emails or addresses. Spend is net of discounts and refunds; wholesale is left out.
           </p>
         </div>
-        <span className="label">
-          Scored {fmtDay(model.fittedAt)} · {fmtInt(model.customers)} customers
-        </span>
+        <div style={{ textAlign: "right" }}>
+          <MarketingViews on="customers" />
+          <div className="label" style={{ marginTop: 10 }}>
+            Scored {fmtDay(model.fittedAt)} · {fmtInt(model.customers)} customers
+          </div>
+        </div>
       </div>
 
       <div className="tiles three">

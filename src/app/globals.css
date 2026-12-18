@@ -212,6 +212,7 @@ td div.tag { margin: 6px 0 0; }
 .small-text { font-size: 12.5px; }
 .nowrap { white-space: nowrap; }
 .bad-text { color: var(--bad); }
+.good-text { color: var(--good); }
 .row-hidden td { opacity: 0.5; }
 
 @media (max-width: 1100px) {

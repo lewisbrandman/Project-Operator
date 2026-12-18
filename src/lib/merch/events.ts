@@ -9,19 +9,32 @@ import { query, type Queryable } from "../db";
 
 export const MAX_EVENTS = 100;
 
+const ItemEvent = z.object({
+  /** impression: seen in a collection; view: product page; add: added to cart; purchase: bought. */
+  t: z.enum(["impression", "view", "add", "purchase"]),
+  /** The variant, as a Shopify GID or its number. */
+  v: z.string().min(1).max(80),
+  q: z.number().int().min(1).max(50).optional(),
+});
+/** A page the shopper opened: its path, and the host of the page that sent them, if any. */
+const PageEvent = z.object({
+  t: z.literal("page"),
+  p: z.string().max(300),
+  r: z.string().max(120).optional(),
+});
+export type ItemEvent = z.infer<typeof ItemEvent>;
+export type PageEvent = z.infer<typeof PageEvent>;
+
 export const StorefrontEvents = z.object({
   shop: z.string().min(3).max(255),
-  events: z
-    .array(
-      z.object({
-        /** impression: seen in a collection; view: product page; add: added to cart; purchase: bought. */
-        t: z.enum(["impression", "view", "add", "purchase"]),
-        /** The variant, as a Shopify GID or its number. */
-        v: z.string().min(1).max(80),
-        q: z.number().int().min(1).max(50).optional(),
-      }),
-    )
-    .max(MAX_EVENTS),
+  /** Shopify's browser id, sent only for shoppers who allow analytics. Operator keeps only a salted hash of it. */
+  sid: z
+    .string()
+    .min(8)
+    .max(80)
+    .regex(/^[A-Za-z0-9._:-]+$/)
+    .optional(),
+  events: z.array(z.union([ItemEvent, PageEvent])).max(MAX_EVENTS),
 });
 export type StorefrontEvents = z.infer<typeof StorefrontEvents>;
 
@@ -37,10 +50,11 @@ const COLUMN = { impression: "impressions", view: "views", add: "adds", purchase
 export async function recordStorefrontEvents(
   brandId: string,
   regionCode: string | null,
-  events: StorefrontEvents["events"],
+  all: StorefrontEvents["events"],
   options: { now?: Date } = {},
   db?: Queryable,
 ): Promise<number> {
+  const events = all.filter((e): e is ItemEvent => e.t !== "page");
   const numbers = [...new Set(events.map((e) => variantNumber(e.v)).filter((n): n is string => !!n))];
   if (!numbers.length) return 0;
   const variants = await query<{ num: string; product_id: string; color: string }>(

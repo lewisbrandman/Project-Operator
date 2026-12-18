@@ -277,6 +277,68 @@ describe.skipIf(!url)("database flow", () => {
     expect((await post({ shop: "test-shop.myshopify.com", events: [{ t: "hover", v: "1" }] })).status).toBe(400);
   });
 
+  it("follows a consenting shopper's visit under a salted hash, orders the rail for them, and forgets it after 30 days", async () => {
+    const { POST } = await import("@/app/api/storefront/events/route");
+    const { GET } = await import("@/app/api/storefront/rail/route");
+    const { NextRequest } = await import("next/server");
+    const { armFor, purgeOldVisits, recordVisit, shopperKey } = await import("@/lib/marketing/visits");
+    const geo = { "x-vercel-ip-country": "CA", "x-vercel-ip-country-region": "ON" };
+    const shop = "test-shop.myshopify.com";
+    const post = (body: unknown) =>
+      POST(new NextRequest("http://localhost/api/storefront/events", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "text/plain", ...geo } }));
+    const { visitor_salt: salt } = (await db.queryOne<{ visitor_salt: string }>(`select visitor_salt from brands where id = $1`, [brandId]))!;
+    const key = (sid: string) => shopperKey(salt, sid);
+
+    // One browser on the ordered site and one held back on the region's order.
+    const sids = Array.from({ length: 200 }, (_, i) => `browser-${i}-0000`);
+    const ruled = sids.find((s) => armFor(key(s)) === "ruled")!;
+    const held = sids.find((s) => armFor(key(s)) === "holdout")!;
+    for (const sid of [ruled, held]) {
+      await post({ shop, sid, events: [{ t: "page", p: "/collections/polos", r: "www.google.com" }, { t: "view", v: "600" }, { t: "add", v: "601" }] });
+      await post({ shop, sid, events: [{ t: "purchase", v: "601", q: 1 }] });
+    }
+
+    // Two batches minutes apart make one visit; the browser id itself is never stored.
+    const visits = await db.query<Record<string, unknown>>(
+      `select shopper, arm, region_code, landing, source, return_visit, views, adds, purchased, revenue::float as revenue
+         from shopper_visits where brand_id = $1 order by arm desc`,
+      [brandId],
+    );
+    expect(visits).toEqual([
+      { shopper: key(ruled), arm: "ruled", region_code: "CA-ON", landing: "collection:polos", source: "search", return_visit: false, views: 1, adds: 1, purchased: true, revenue: 90 },
+      { shopper: key(held), arm: "holdout", region_code: "CA-ON", landing: "collection:polos", source: "search", return_visit: false, views: 1, adds: 1, purchased: true, revenue: 90 },
+    ]);
+    const stored = JSON.stringify([await db.query(`select * from shopper_visits`), await db.query(`select * from visit_events`)]);
+    expect(stored).not.toContain("browser-");
+    expect(await db.query(`select kind, qty from visit_events e join shopper_visits s on s.id = e.visit_id where s.shopper = $1 order by kind`, [key(ruled)])).toEqual([
+      { kind: "add", qty: 1 },
+      { kind: "purchase", qty: 1 },
+      { kind: "view", qty: 1 },
+    ]);
+
+    // An hour later the same browser starts a new visit, marked as a return.
+    const later = await recordVisit(brandId, "CA-ON", ruled, [{ t: "view", v: "600" }], { now: new Date(Date.now() + 3_600_000) });
+    expect(later).toMatchObject({ arm: "ruled", events: 1 });
+    expect((await db.queryOne<{ return_visit: boolean }>(`select return_visit from shopper_visits where id = $1`, [later!.visitId]))!.return_visit).toBe(true);
+
+    // The polo they just bought drops out of the ordered shopper's rail; the held-back shopper sees the region's order.
+    const rail = async (sid?: string) => {
+      const res = await GET(new NextRequest(`http://localhost/api/storefront/rail?shop=test-shop&count=10${sid ? `&sid=${sid}` : ""}`, { headers: geo }));
+      return ((await res.json()) as { items: { handle: string }[] }).items.map((i) => i.handle);
+    };
+    const everyone = await rail();
+    expect(everyone).toContain("pique-polo");
+    expect(await rail(ruled)).not.toContain("pique-polo");
+    expect(await rail(held)).toEqual(everyone);
+    expect(await rail("bad id!")).toEqual(everyone);
+
+    // Visits older than 30 days are deleted with their events.
+    await db.query(`update shopper_visits set last_at = now() - interval '31 days' where shopper = $1`, [key(held)]);
+    expect(await purgeOldVisits()).toBe(1);
+    expect(await db.query(`select 1 from visit_events e join shopper_visits s on s.id = e.visit_id where s.shopper = $1`, [key(held)])).toHaveLength(0);
+    expect(await db.query(`select 1 from shopper_visits where brand_id = $1`, [brandId])).toHaveLength(2);
+  });
+
   it("places, moves and receives a purchase order, keeping the supplier's record", async () => {
     const { advancePurchaseOrder, createPurchaseOrder, moveExpectedDate, purchaseOrders, supplierActivity, supplierList, upsertSupplier } =
       await import("@/lib/suppliers/queries");
