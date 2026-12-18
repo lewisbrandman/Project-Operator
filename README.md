@@ -2,7 +2,7 @@
 
 The operating platform for fashion brands on Shopify. One website where the people who run the business plan, allocate and merchandise. Shopify stays the record of transactions.
 
-It has five tabs so far: Trading, Allocation, Merchandising, Suppliers and Finance. The [product plan](https://claude.ai/artifact/LPkrg92WZ3JaRc8szDvTt9) describes where it goes next.
+It has five tabs so far (Marketing, for customer lifetime value, is next): Trading, Allocation, Merchandising, Suppliers and Finance. The [product plan](https://claude.ai/artifact/LPkrg92WZ3JaRc8szDvTt9) describes where it goes next.
 
 - **Shopify connection.** OAuth install with expiring offline tokens, encrypted at rest. A bulk sync of locations, products, variants, stock in four states, and a year of online and POS orders. Webhooks for uninstall, bulk completion and stock changes, plus a nightly catch-up sync.
 - **Trading view.** Last week's net sales by channel, category cover and sell-through, and best sellers with cover status.
@@ -17,6 +17,18 @@ It has five tabs so far: Trading, Allocation, Merchandising, Suppliers and Finan
   - **Hold:** everything else.
 
   Merchandisers can pin, push, bury or hide a style in one region or everywhere. The page shows what each region's shoppers see, the ranking with its reasons, and the latest sales. It refreshes every 30 seconds.
+- **Rules.** Eight rules set each style's place, in order, and every style records the rule that placed it (`src/lib/merch/rules.ts`). A merchandiser's own call beats them all. Each rule can be switched off and has its own settings on the Merchandising page.
+  1. **Broken sizes:** held back from the top.
+  2. **Sold here:** one of the top places in that region for 24 hours.
+  3. **Looked at, not bought:** among the most viewed, with half the usual adds to cart or fewer. Buried until it converts.
+  4. **Converts, few see it:** buys from views half as well again as most, seen less than most. Pushed up.
+  5. **Interest rising:** views up by half on the week before. Pushed up.
+  6. **Selling fastest:** the hottest 20%. Pushed.
+  7. **Too much stock:** every 6th place.
+  8. **Carted, not bought:** goes on the cart-recovery email list.
+
+  Engagement rules compare a style with the other styles in the same region, and only once it has 30 views in 7 days.
+- **Online engagement.** The web pixel in `extensions/operator-pixel` counts collection impressions, product views, adds to cart and purchases for each variant and posts them to `POST /api/storefront/events`. Operator keeps hourly counts per style, colour and region (`engagement_buckets`), with the region from the request's geo headers. It keeps no client id, IP address or anything else about the shopper. The pixel runs only for shoppers who allow analytics, and Operator turns it on at install with `webPixelCreate` (scopes `write_pixels`, `read_customer_events`). The table also takes `ga4` and `import` sources.
 - **On the site.** `GET /api/storefront/rail?shop=…` returns the shopper's regional order: handles, variant ids and badges such as "Just sold in Ontario", never sales figures. The region comes from the host's geo headers (Vercel or Cloudflare), or from the market country. The theme app extension in `extensions/operator-storefront` adds an **Operator rail** block that draws the cards from the store's own product data, in the shopper's currency. To preview another region, add `?operator_region=CA-ON` to any store page.
 - **Suppliers.** Each supplier record holds:
   - terms: lead time, deposit, balance days, currency, minimum order;
@@ -53,6 +65,7 @@ To demo on a real brand's range, build a catalog from its public Shopify feed an
 ```bash
 npx tsx scripts/catalog.ts --store www.psychobunny.com --out db/demo/psycho-bunny.json   # already saved in the repo
 npm run db:seed-demo -- --catalog db/demo/psycho-bunny.json --brand "Psycho Bunny (demo numbers)"
+npx tsx scripts/demo-engagement.ts      # redo only the made-up engagement; the seed already runs it
 ```
 
 To create your own brand and owner login:
