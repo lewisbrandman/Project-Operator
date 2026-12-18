@@ -6,6 +6,7 @@ import {
   classifyChannel,
   classifyLocation,
   gidType,
+  mapFlatMedia,
   mapInventoryLevel,
   mapOrder,
   mapOrderLine,
@@ -15,6 +16,7 @@ import {
   parseSeason,
   splitOptions,
 } from "@/lib/shopify/mappers";
+import { fileName, flatImage, hubImage, isFlatImage } from "@/lib/product-images";
 import { verifyCallbackHmac } from "@/lib/shopify/oauth";
 import { verifyWebhookHmac } from "@/lib/shopify/webhooks";
 
@@ -203,5 +205,39 @@ describe("orders/create webhook", () => {
       "https://cdn.shopify.com/a.jpg",
     );
     expect(mapOrder({ id: "gid://shopify/Order/1", createdAt: "2026-12-01T00:00:00Z", sourceName: "web", shippingAddress: { provinceCode: "QC", countryCodeV2: "CA" } }).ship_region_code).toBe("CA-QC");
+  });
+});
+
+describe("flat product photos", () => {
+  const cdn = "https://cdn.shopify.com/s/files/1/0/files/";
+  const model = [`${cdn}MT0200706-WHITE_4.webp?v=1`, `${cdn}MT0200706-WHITE_1.webp?v=1`];
+  it("finds the flat front among model shots", () => {
+    const images = [...model, `${cdn}MT0200706-WHITE_F1.webp?v=1`, `${cdn}MT0200706-WHITE_F2.webp?v=1`].map((url) => ({ url }));
+    expect(flatImage(images)).toBe(`${cdn}MT0200706-WHITE_F1.webp?v=1`);
+    expect(isFlatImage({ url: `${cdn}MT0200484-ECRU_F1_1.webp?v=2` })).toBe(true);
+    expect(isFlatImage({ url: `${cdn}MT0200484-ECRU_F2_1.webp` })).toBe(false);
+    expect(isFlatImage({ url: `${cdn}LOOK_4_0372.webp` })).toBe(false);
+  });
+  it("reads other brands' names and alt text", () => {
+    expect(isFlatImage({ url: `${cdn}tee-navy-flatlay.jpg` })).toBe(true);
+    expect(isFlatImage({ url: `${cdn}tee_navy_ghost_front.jpg` })).toBe(true);
+    expect(isFlatImage({ url: `${cdn}TEE-NAVY-PACKSHOT-01.png` })).toBe(true);
+    expect(isFlatImage({ url: `${cdn}flattering-fit.jpg` })).toBe(false);
+    expect(isFlatImage({ url: `${cdn}tee.jpg`, alt: "Navy tee, flat lay" })).toBe(true);
+    expect(isFlatImage({ url: `${cdn}tee.jpg`, alt: "Model wearing the navy tee" })).toBe(false);
+  });
+  it("falls back to the featured photo, then the first", () => {
+    const images = model.map((url) => ({ url }));
+    expect(hubImage(images, model[1])).toBe(model[1]);
+    expect(hubImage(images)).toBe(model[0]);
+    expect(hubImage([])).toBeNull();
+    expect(fileName(`${cdn}a%20b_F1.jpg?v=3`)).toBe("a b_F1.jpg");
+  });
+  it("keeps flat photo lines from the bulk file", () => {
+    expect(
+      mapFlatMedia({ id: "gid://shopify/MediaImage/9", __parentId: "gid://shopify/Product/1", image: { url: `${cdn}X_F1.jpg`, altText: null } }),
+    ).toEqual({ product_shopify_id: "gid://shopify/Product/1", url: `${cdn}X_F1.jpg` });
+    expect(mapFlatMedia({ id: "gid://shopify/MediaImage/9", __parentId: "gid://shopify/Product/1", image: { url: model[0] } })).toBeNull();
+    expect(mapFlatMedia({ id: "gid://shopify/Video/3", __parentId: "gid://shopify/Product/1" })).toBeNull();
   });
 });

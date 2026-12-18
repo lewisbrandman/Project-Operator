@@ -5,6 +5,7 @@ export const BULK_PRODUCTS = `{
     edges { node {
       id title handle productType vendor status tags createdAt
       featuredMedia { preview { image { url } } }
+      media { edges { node { id ... on MediaImage { image { url altText } } } } }
       variants { edges { node {
         id sku title price
         selectedOptions { name value }

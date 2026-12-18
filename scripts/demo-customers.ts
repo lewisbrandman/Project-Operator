@@ -275,6 +275,8 @@ export async function seedDemoCustomers(brandId: string, now = new Date()) {
       [brandId, JSON.stringify(assigned.slice(i, i + 5000))],
     );
   }
+  // Fresh statistics after the bulk writes, or the planner can pick a plan that takes hours.
+  await query(`analyze orders, order_lines, variants`);
   const result = await refreshCustomerValues(brandId, now);
   return {
     history,

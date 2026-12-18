@@ -84,6 +84,8 @@ Sign in as `demo@operator.test` with the password the seed printed. Then go to *
 
 To demo on a real brand's range, build a catalog from its public Shopify feed and seed on it. Only the products, colours, sizes, prices and photos are real; sales, stock, stores, suppliers, orders, customers and site visits are still made up.
 
+Product photos in the hub show each product lying flat, on its own, with no model, since that reads fastest in a table or a ranking. The Shopify sync and the catalog script keep the photo whose file name marks it as flat (`_F1`, `flatlay`, `laydown`, `ghost`, `packshot`) or whose alt text says so, and fall back to the featured photo when a product has none (`src/lib/product-images.ts`). The storefront rail keeps the store's own featured photo. In the Psycho Bunny demo, two colourways had no flat photo, so the catalog uses a sister colourway of the same style: Classic Crew Neck Tee in Deep Burgundy (not Pastel Yellow) and Olek sweatshirt in Black (not Floaty Blue).
+
 ```bash
 npx tsx scripts/catalog.ts --store www.psychobunny.com --out db/demo/psycho-bunny.json   # already saved in the repo
 npm run db:seed-demo -- --catalog db/demo/psycho-bunny.json --brand "Psycho Bunny (demo numbers)"

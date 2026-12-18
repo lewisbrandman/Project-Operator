@@ -1,4 +1,5 @@
 import { regionCode } from "../merch/regions";
+import { isFlatImage } from "../product-images";
 
 /**
  * Pure mappings from Shopify GraphQL nodes (as they appear in bulk JSONL) to
@@ -117,6 +118,18 @@ export function mapProduct(node: Json): ProductRow {
     created_at: str(node.createdAt),
     image_url: str(obj(obj(obj(node.featuredMedia)?.preview)?.image)?.url),
   };
+}
+
+/**
+ * A product photo line from the bulk query ("gid://shopify/MediaImage/…"). Returns the product
+ * and the photo's url when the photo shows the product lying flat, else null.
+ */
+export function mapFlatMedia(node: Json): { product_shopify_id: string; url: string } | null {
+  const image = obj(node.image);
+  const url = str(image?.url);
+  const parent = str(node.__parentId);
+  if (!url || !parent) return null;
+  return isFlatImage({ url, alt: str(image?.altText) }) ? { product_shopify_id: parent, url } : null;
 }
 
 export function mapVariant(node: Json): VariantRow {

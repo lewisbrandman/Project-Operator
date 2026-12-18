@@ -1,9 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { flatImage, hubImage } from "../src/lib/product-images";
 
 /**
  * Builds a demo catalog from a Shopify store's public product feed, so the
  * demo shows a brand's real products, colours, sizes, prices and photos.
  * Only the catalog is real: the demo seed makes up sales, stock and suppliers.
+ * The photo kept is the product lying flat with no model (see src/lib/product-images.ts);
+ * when most of the store has flat photos, colourways without one are left out.
  *
  *   npx tsx scripts/catalog.ts --store www.psychobunny.com --out db/demo/psycho-bunny.json
  *   npx tsx scripts/catalog.ts --files page1.json page2.json --out db/demo/brand.json
@@ -30,7 +33,7 @@ type ShopifyProduct = {
   created_at: string;
   options: { name: string; values: string[] }[];
   variants: { option1: string | null; option2: string | null; option3: string | null; price: string; available?: boolean }[];
-  images: { src: string }[];
+  images: { src: string; alt?: string | null }[];
 };
 
 // Store product types to demo categories, with how many colourways of each to keep.
@@ -79,11 +82,14 @@ export function curate(products: ShopifyProduct[]): CatalogItem[] {
     .filter((p) => /^MEN/i.test(p.product_type) && p.images.length && p.variants.some((v) => v.available !== false))
     .filter((p) => !p.tags.includes("product_status:Markdowns"))
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const photos = (p: ShopifyProduct) => p.images.map((i) => ({ url: i.src, alt: i.alt }));
+  const flatShare = candidates.filter((p) => flatImage(photos(p))).length / Math.max(1, candidates.length);
   for (const cat of CATEGORIES) {
     const picked: CatalogItem[] = [];
     const perStyle = new Map<string, number>();
     for (const p of candidates.filter((x) => cat.types.test(x.product_type) && !CATEGORIES.slice(0, CATEGORIES.indexOf(cat)).some((c) => c.types.test(x.product_type)))) {
       if (picked.length >= cat.quota) break;
+      if (flatShare >= 0.5 && !flatImage(photos(p))) continue;
       const code = styleCode(p.title) ?? p.handle;
       // At most two colourways of a style, so the demo has range.
       if ((perStyle.get(code) ?? 0) >= 2) continue;
@@ -105,7 +111,7 @@ export function curate(products: ShopifyProduct[]): CatalogItem[] {
         colour: cleanColour(colour),
         sizes,
         price: Number(p.variants[0]!.price),
-        imageUrl: p.images[0]!.src,
+        imageUrl: hubImage(photos(p), p.images[0]!.src),
         launchedAt: p.created_at,
         isNew,
       });
@@ -143,7 +149,7 @@ async function main() {
   console.error(`${catalog.length} colourways from ${products.length} products: ${[...new Set(catalog.map((c) => c.category))].join(", ")}`);
 }
 
-if (process.argv[1]?.endsWith("catalog.ts")) main().catch((e) => {
+if (/[\\/]catalog\.ts$/.test(process.argv[1] ?? "")) main().catch((e) => {
   console.error(e);
   process.exitCode = 1;
 });

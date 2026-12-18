@@ -5,6 +5,7 @@ import {
   mapOrder,
   mapOrderLine,
   mapOrderWebhook,
+  mapFlatMedia,
   mapProduct,
   mapVariant,
   type LevelRow,
@@ -66,13 +67,29 @@ export async function ingestProducts(brandId: string, lines: AsyncIterable<Line>
     }
   };
 
+  // The hub shows each product lying flat: a product's photos follow it in the file, so the
+  // flat one is kept here and written over the featured photo once every product is in.
+  const flat = new Map<string, string>();
   for await (const line of lines) {
     const type = gidType(line.id);
     if (type === "Product") products.push(mapProduct(line));
     else if (type === "ProductVariant") variants.push(mapVariant(line));
+    else if (type === "MediaImage") {
+      const photo = mapFlatMedia(line);
+      if (photo && !flat.has(photo.product_shopify_id)) flat.set(photo.product_shopify_id, photo.url);
+    }
     if (products.length + variants.length >= BATCH) await flush();
   }
   await flush();
+  if (flat.size) {
+    await query(
+      `update products p set image_url = r.url
+         from jsonb_to_recordset($2::jsonb) as r(shopify_id text, url text)
+        where p.brand_id = $1 and p.shopify_id = r.shopify_id`,
+      [brandId, JSON.stringify([...flat].map(([shopify_id, url]) => ({ shopify_id, url })))],
+      db,
+    );
+  }
   return counts;
 }
 

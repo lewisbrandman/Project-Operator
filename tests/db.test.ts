@@ -55,7 +55,12 @@ describe.skipIf(!url)("database flow", () => {
     const { ingestInventory, ingestOrders, ingestProducts } = await import("@/lib/shopify/ingest");
     const sizes = ["S", "M", "L"];
     const productLines = [
-      { id: "gid://shopify/Product/10", title: "Crew Tee", productType: "Tees", tags: ["FW26"], status: "ACTIVE" },
+      {
+        id: "gid://shopify/Product/10", title: "Crew Tee", productType: "Tees", tags: ["FW26"], status: "ACTIVE",
+        featuredMedia: { preview: { image: { url: "https://cdn.shopify.com/files/TEE-NAVY_1.jpg" } } },
+      },
+      { id: "gid://shopify/MediaImage/50", __parentId: "gid://shopify/Product/10", image: { url: "https://cdn.shopify.com/files/TEE-NAVY_1.jpg" } },
+      { id: "gid://shopify/MediaImage/51", __parentId: "gid://shopify/Product/10", image: { url: "https://cdn.shopify.com/files/TEE-NAVY_F1.jpg" } },
       ...sizes.map((size, i) => ({
         id: `gid://shopify/ProductVariant/${100 + i}`,
         __parentId: "gid://shopify/Product/10",
@@ -69,6 +74,10 @@ describe.skipIf(!url)("database flow", () => {
       })),
     ];
     expect(await ingestProducts(brandId, lines(productLines))).toEqual({ products: 1, variants: 3 });
+    // The hub keeps the photo of the product lying flat, not the featured model shot.
+    expect((await db.queryOne<{ image_url: string }>(`select image_url from products where brand_id = $1 and shopify_id = 'gid://shopify/Product/10'`, [brandId]))!.image_url).toBe(
+      "https://cdn.shopify.com/files/TEE-NAVY_F1.jpg",
+    );
 
     const levelLines = sizes.flatMap((_, i) => [
       { id: `gid://shopify/InventoryItem/${200 + i}`, variant: { id: `gid://shopify/ProductVariant/${100 + i}` } },
