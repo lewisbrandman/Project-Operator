@@ -1,5 +1,6 @@
-import { query, type Queryable } from "../db";
-import { rankRegion } from "./rank";
+import { query, queryOne, type Queryable } from "../db";
+import { FRONT_DOOR } from "../marketing/customers";
+import { type FrontDoors, rankRegion } from "./rank";
 import { regionFor, regionName } from "./regions";
 import { DEFAULT_MERCH_POLICY, type EngagementBucket, type MerchItem, type MerchOverride, type MerchPolicy, type Region, type SaleBucket } from "./types";
 
@@ -216,9 +217,13 @@ export async function rankForBrand(
     loadMerchItems(brandId, { category: options.category }, db),
     loadOverrides(brandId, db),
   ]);
-  const [sales, engagement] = await Promise.all([loadSales(brandId, policy, db), loadEngagement(brandId, db)]);
+  const [sales, engagement, frontDoors] = await Promise.all([
+    loadSales(brandId, policy, db),
+    loadEngagement(brandId, db),
+    policy.rules.front_door ? loadFrontDoors(brandId, db) : Promise.resolve(undefined),
+  ]);
   const region = options.regionCode ? regionFor(options.regionCode, regions) : null;
-  const ranking = rankRegion({ items, sales, engagement, overrides, regions, region, policy, now: options.now ?? new Date() });
+  const ranking = rankRegion({ items, sales, engagement, frontDoors, overrides, regions, region, policy, now: options.now ?? new Date() });
   return { ranking, regions, policy };
 }
 
@@ -262,4 +267,21 @@ export async function recentSales(brandId: string, region: Region | null, region
       regionCode: r.region_code,
       imageUrl: r.image_url,
     }));
+}
+
+/** Front doors from the Marketing tab's scores: families with enough first-time buyers that bring them back. */
+export async function loadFrontDoors(brandId: string, db?: Queryable): Promise<FrontDoors> {
+  const [rows, model] = await Promise.all([
+    query<{ product_id: string; lift: string }>(
+      `select unnest(product_ids) as product_id, lift from style_retention
+        where brand_id = $1 and first_buyers >= $2 and lift >= $3`,
+      [brandId, FRONT_DOOR.minBuyers, FRONT_DOOR.lift],
+      db,
+    ),
+    queryOne<{ regions: { code: string; returningShare: number }[] | null }>(`select notes->'regions' as regions from ltv_models where brand_id = $1`, [brandId], db),
+  ]);
+  return {
+    lifts: new Map(rows.map((r) => [r.product_id, Number(r.lift)])),
+    returningShare: new Map((model?.regions ?? []).map((r) => [r.code, r.returningShare])),
+  };
 }

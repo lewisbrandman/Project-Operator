@@ -49,6 +49,8 @@ export type OrderRow = {
   cancelled_at: string | null;
   /** "CA-ON" from the shipping address, only when the brand allows Operator to read it. */
   ship_region_code: string | null;
+  /** Shopify's customer id and nothing else about them; null for guests and wholesale. */
+  customer_ref: string | null;
 };
 
 export type OrderLineRow = {
@@ -161,14 +163,16 @@ export function classifyChannel(node: Json): OrderRow["channel"] {
 
 export function mapOrder(node: Json): OrderRow {
   const ship = obj(node.shippingAddress);
+  const channel = classifyChannel(node);
   return {
     shopify_id: String(node.id),
     name: str(node.name),
-    channel: classifyChannel(node),
+    channel,
     location_shopify_id: str(obj(node.retailLocation)?.id),
     created_at: String(node.createdAt),
     cancelled_at: str(node.cancelledAt),
     ship_region_code: ship ? regionCode(str(ship.countryCodeV2) ?? str(ship.countryCode), str(ship.provinceCode)) : null,
+    customer_ref: channel === "wholesale" ? null : str(obj(node.customer)?.id),
   };
 }
 
@@ -179,8 +183,8 @@ const gid = (type: string, id: unknown) => {
 
 /**
  * An orders/create webhook body (REST JSON) as Operator rows. Only the
- * shipping province and country are read, and only when the brand allows it;
- * no names, emails, phones or street addresses are kept.
+ * shipping province and country are read, and only when the brand allows it,
+ * plus the customer's id; no names, emails, phones or street addresses are kept.
  */
 export function mapOrderWebhook(body: Json, options: { shippingRegion: boolean }): { order: OrderRow; lines: OrderLineRow[] } {
   const orderGid = str(body.admin_graphql_api_id) ?? gid("Order", body.id) ?? String(body.id);
@@ -201,6 +205,7 @@ export function mapOrderWebhook(body: Json, options: { shippingRegion: boolean }
     created_at: str(body.created_at) ?? new Date().toISOString(),
     cancelled_at: str(body.cancelled_at),
     ship_region_code: options.shippingRegion && ship ? regionCode(str(ship.country_code), str(ship.province_code)) : null,
+    customer_ref: channel === "wholesale" ? null : gid("Customer", obj(body.customer)?.id),
   };
   const lines: OrderLineRow[] = [];
   for (const line of Array.isArray(body.line_items) ? (body.line_items as Json[]) : []) {

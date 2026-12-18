@@ -9,6 +9,7 @@ const MODULES = [
   { href: "/merchandising", label: "Merchandising" },
   { href: "/suppliers", label: "Suppliers" },
   { href: "/finance", label: "Finance" },
+  { href: "/marketing", label: "Marketing" },
 ];
 
 export function ModuleNav() {

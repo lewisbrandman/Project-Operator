@@ -129,4 +129,21 @@ describe("rules", () => {
     expect(run()).toMatchObject({ block: "pulled", rule: "stock_guard" });
     expect(run({ ...DEFAULT_RULES, stock_guard: false })).toMatchObject({ block: "ranked", rule: null });
   });
+
+  it("pushes a front door only when switched on, in a region winning new customers, with its sizes in stock", () => {
+    const items = [item("door"), item("door-thin", { productId: "p-door-thin", sizesOnline: 3 }), ...plain.map((k) => item(k))];
+    const frontDoors = { lifts: new Map([["p-door", 1.41], ["p-door-thin", 1.5]]), returningShare: new Map([["CA-ON", 0.3], ["US-NY", 0.7]]) };
+    const run = (rules = DEFAULT_RULES, region = ON) =>
+      rankRegion({ items, sales: SALES, overrides: [], regions: REGIONS, region, policy: { ...DEFAULT_MERCH_POLICY, rules }, now: NOW, frontDoors });
+    const on = { ...DEFAULT_RULES, front_door: true };
+    expect(DEFAULT_RULES.front_door).toBe(false);
+    expect(find(run(), "door").rule).not.toBe("front_door");
+    const door = find(run(on), "door");
+    expect(door).toMatchObject({ call: "push", rule: "front_door" });
+    expect(door.reason).toMatch(/^Front door: its first-time buyers come back 1\.41× as often/);
+    expect(door.position).toBeLessThan(find(run(), "door").position);
+    // Not where most orders already come from returning customers, and not with sizes missing.
+    expect(find(run(on, REGIONS.find((r) => r.code === "US-NY")!), "door").rule).not.toBe("front_door");
+    expect(find(run(on), "door-thin").rule).not.toBe("front_door");
+  });
 });

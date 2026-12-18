@@ -412,6 +412,8 @@ function RuleSettings({ id, policy }: { id: RuleId; policy: MerchPolicy }) {
           {n("justSoldHours", policy.justSoldHours, 1, 168, "For hours")}
         </div>
       );
+    case "front_door":
+      return <span className="muted small-text">Scores from the Marketing tab; regions under 40% returning customers</span>;
     case "selling":
       return <div className="rule-settings">{n("pushSharePct", Math.round(policy.pushShare * 100), 0, 100, "Hottest %")}</div>;
     case "clearing":

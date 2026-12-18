@@ -7,6 +7,7 @@
 export const RULE_IDS = [
   "stock_guard",
   "just_sold",
+  "front_door",
   "looked_not_bought",
   "under_seen",
   "rising",
@@ -24,6 +25,8 @@ export type RuleInfo = {
   effect: "pull" | "top" | "bury" | "push" | "clear" | "email";
   /** Uses online engagement, so it needs the pixel or another source. */
   engagement: boolean;
+  /** Uses customer scores from the Marketing tab. */
+  customers?: boolean;
 };
 
 export const RULES: Record<RuleId, RuleInfo> = {
@@ -40,6 +43,14 @@ export const RULES: Record<RuleId, RuleInfo> = {
     then: "Takes one of the top places there for a while",
     effect: "top",
     engagement: false,
+  },
+  front_door: {
+    name: "Front door",
+    when: "Its first-time buyers come back more than buyers like them, in a region still winning new customers",
+    then: "Pushed up there, if its sizes are in stock, to bring in customers who return. Off until a holdout test backs it",
+    effect: "push",
+    engagement: false,
+    customers: true,
   },
   looked_not_bought: {
     name: "Looked at, not bought",
@@ -85,4 +96,5 @@ export const RULES: Record<RuleId, RuleInfo> = {
   },
 };
 
-export const DEFAULT_RULES: Record<RuleId, boolean> = Object.fromEntries(RULE_IDS.map((id) => [id, true])) as Record<RuleId, boolean>;
+/** Every rule starts on, except Front door: it marks good customers but may not make them, so it waits for a test. */
+export const DEFAULT_RULES: Record<RuleId, boolean> = Object.fromEntries(RULE_IDS.map((id) => [id, id !== "front_door"])) as Record<RuleId, boolean>;

@@ -3,6 +3,7 @@ import { audit } from "@/lib/audit";
 import { query, queryOne } from "@/lib/db";
 import { env } from "@/lib/env";
 import { enqueueJob } from "@/lib/jobs";
+import { customerDataHeld, redactCustomer } from "@/lib/marketing/customers";
 import { ingestOrderWebhook } from "@/lib/shopify/ingest";
 import { verifyWebhookHmac } from "@/lib/shopify/webhooks";
 
@@ -20,9 +21,18 @@ export async function POST(request: NextRequest) {
   const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
   const brand = await queryOne<{ brand_id: string }>(`select brand_id from shops where shop_domain = $1`, [shop]);
 
-  // Mandatory privacy webhooks. Operator stores no customer names, emails, phones or addresses.
+  // Mandatory privacy webhooks. Operator holds a customer's Shopify id, order dates and scores; no names, emails, phones or addresses.
   if (topic === "customers/data_request" || topic === "customers/redact") {
-    await audit({ brandId: brand?.brand_id ?? null, actor: "shopify", action: `privacy.${topic}`, subject: shop, details: { note: "No customer personal data held" } });
+    const raw = (body.customer as { id?: unknown } | undefined)?.id;
+    const ref = typeof raw === "string" && raw.startsWith("gid://") ? raw : raw != null && /^\d+$/.test(String(raw)) ? `gid://shopify/Customer/${raw}` : null;
+    let details: Record<string, unknown> = { note: "No customer id in the request" };
+    if (brand && ref) {
+      details =
+        topic === "customers/redact"
+          ? { ...(await redactCustomer(brand.brand_id, ref)), note: "Customer id removed from orders and scores; a hash is kept to stop it coming back" }
+          : { ...(await customerDataHeld(brand.brand_id, ref)), note: "Held: Shopify customer id, order dates, net spend and predicted value. No names or contact details" };
+    }
+    await audit({ brandId: brand?.brand_id ?? null, actor: "shopify", action: `privacy.${topic}`, subject: shop, details });
     return NextResponse.json({ ok: true });
   }
   if (topic === "shop/redact") {

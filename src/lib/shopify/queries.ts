@@ -38,6 +38,7 @@ export function bulkOrdersSince(since: Date, options: { shippingRegion?: boolean
     edges { node {
       id name createdAt cancelledAt sourceName
       retailLocation { id }
+      customer { id }
       purchasingEntity { __typename }${ship}
       lineItems { edges { node {
         id quantity currentQuantity

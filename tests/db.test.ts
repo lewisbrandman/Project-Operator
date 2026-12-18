@@ -312,6 +312,106 @@ describe.skipIf(!url)("database flow", () => {
     expect(activity.find((a) => a.action === "po.expected.moved")!.details).toMatchObject({ from: "2027-03-01", to: "2027-03-15", reason: "Fabric late" });
   });
 
+  it("scores customers from their orders, lists them with holdouts, and forgets one when Shopify asks", async () => {
+    const { refreshCustomerValues } = await import("@/lib/marketing/customers");
+    const { frontDoors, listCsv, listMembers, listSummaries, loadModel, segmentSummary } = await import("@/lib/marketing/queries");
+    const { ingestOrderWebhook } = await import("@/lib/shopify/ingest");
+    const variants = await db.query<{ id: string; price: string }>(`select id, price from variants where brand_id = $1 and price is not null order by shopify_id`, [brandId]);
+    const DAY = 86_400_000;
+    const now = Date.now();
+    const orders: { id: string; ref: string; at: string; channel: string; region: string }[] = [];
+    const orderLines: { order_id: string; variant_id: string; net: number }[] = [];
+    const buy = (ref: string, daysAgo: number, channel = "online", v = 0) => {
+      const id = crypto.randomUUID();
+      orders.push({ id, ref, at: new Date(now - daysAgo * DAY).toISOString(), channel, region: "CA-ON" });
+      const variant = variants[v % variants.length]!;
+      orderLines.push({ order_id: id, variant_id: variant.id, net: Number(variant.price) });
+    };
+    const ref = (n: number) => `gid://shopify/Customer/${9_100_000 + n}`;
+    // Regulars every month or so, one-time buyers long ago, and newcomers this week.
+    for (let i = 0; i < 60; i++) for (let d = 170 - (i % 9); d > 0; d -= 28 + (i % 5)) buy(ref(i), d, i % 3 ? "online" : "pos", i);
+    for (let i = 60; i < 100; i++) buy(ref(i), 190 + (i % 10), "online", i);
+    for (let i = 100; i < 120; i++) buy(ref(i), 3 + (i % 4), "pos", i);
+    await db.query(
+      `insert into orders (id, brand_id, channel, created_at, region_code, customer_ref)
+       select r.id, $1, r.channel, r.at, r.region, r.ref from jsonb_to_recordset($2::jsonb) as r(id uuid, ref text, at timestamptz, channel text, region text)`,
+      [brandId, JSON.stringify(orders)],
+    );
+    await db.query(
+      `insert into order_lines (brand_id, order_id, variant_id, quantity, net_quantity, net_amount)
+       select $1, r.order_id, r.variant_id, 1, 1, r.net from jsonb_to_recordset($2::jsonb) as r(order_id uuid, variant_id uuid, net numeric)`,
+      [brandId, JSON.stringify(orderLines)],
+    );
+
+    const result = await refreshCustomerValues(brandId);
+    expect(result).toMatchObject({ fitted: true });
+    expect(result.customers).toBeGreaterThanOrEqual(120);
+    const seg = async (n: number) => (await db.queryOne<{ segment: string }>(`select segment from customer_values where customer_ref = $1`, [ref(n)]))!.segment;
+    expect(["active", "best"]).toContain(await seg(0));
+    expect(await seg(105)).toBe("new");
+    expect(["lapsed", "second_order_due"]).toContain(await seg(70));
+    const regular = (await db.queryOne<{ value_52w: string; p_alive: string }>(`select value_52w, p_alive from customer_values where customer_ref = $1`, [ref(0)]))!;
+    const oneTime = (await db.queryOne<{ value_52w: string; p_alive: string }>(`select value_52w, p_alive from customer_values where customer_ref = $1`, [ref(70)]))!;
+    expect(Number(regular.value_52w)).toBeGreaterThan(Number(oneTime.value_52w));
+    expect(Number(oneTime.p_alive)).toBeLessThan(1);
+
+    const model = (await loadModel(brandId))!;
+    expect(model.notes.secondOrder.n).toBeGreaterThanOrEqual(60);
+    expect(model.notes.regions[0]).toMatchObject({ code: "CA-ON" });
+    expect((await segmentSummary(brandId)).reduce((s, r) => s + r.customers, 0)).toBe(result.customers);
+    const doors = await frontDoors(brandId);
+    expect(doors.map((d) => d.title).sort()).toEqual(expect.arrayContaining(["Crew Tee", "Pique Polo"]));
+    expect(doors.every((d) => d.call === "too_few")).toBe(true);
+    const lists = await listSummaries(brandId);
+    for (const l of lists) expect(l.sending + l.held).toBe(l.total);
+    const due = await listMembers(brandId, "second_order");
+    expect(due.every((m) => m.ref.startsWith("gid://shopify/Customer/"))).toBe(true);
+    const csv = listCsv(due).trim().split("\n");
+    expect(csv[0]).toBe("shopify_customer_id,group,predicted_value_52w,chance_still_buying");
+    expect(csv.length).toBe(due.length + 1);
+    if (due.length) expect(csv[1]).toMatch(/^91000\d\d,(send|hold_back),\d+\.\d\d,0\.\d{3}$/);
+
+    // Shopify asks Operator to erase customer 0: the id leaves every order and score, and a later order can't bring it back.
+    process.env.SHOPIFY_API_SECRET = "test-secret";
+    (await import("@/lib/env")).resetEnvCache();
+    const { createHmac } = await import("node:crypto");
+    const { POST } = await import("@/app/api/webhooks/shopify/route");
+    const { NextRequest } = await import("next/server");
+    const hook = (topic: string, payload: unknown) => {
+      const raw = JSON.stringify(payload);
+      return POST(
+        new NextRequest("http://localhost/api/webhooks/shopify", {
+          method: "POST",
+          body: raw,
+          headers: { "x-shopify-topic": topic, "x-shopify-shop-domain": "test-shop.myshopify.com", "x-shopify-hmac-sha256": createHmac("sha256", "test-secret").update(raw).digest("base64") },
+        }),
+      );
+    };
+    const held = Number((await db.queryOne<{ n: string }>(`select count(*) as n from orders where customer_ref = $1`, [ref(0)]))!.n);
+    expect((await hook("customers/data_request", { customer: { id: 9_100_000 } })).status).toBe(200);
+    expect((await hook("customers/redact", { customer: { id: 9_100_000, email: "gone@example.com" }, orders_to_redact: [] })).status).toBe(200);
+    expect(Number((await db.queryOne<{ n: string }>(`select count(*) as n from orders where customer_ref = $1`, [ref(0)]))!.n)).toBe(0);
+    expect(await db.queryOne(`select 1 from customer_values where customer_ref = $1`, [ref(0)])).toBeUndefined();
+    const privacy = await db.query<{ action: string; details: Record<string, unknown> }>(`select action, details from audit_log where action like 'privacy.customers%' order by id`);
+    expect(privacy.map((p) => p.action)).toEqual(["privacy.customers/data_request", "privacy.customers/redact"]);
+    expect(privacy[0]!.details).toMatchObject({ orders: held, scored: true });
+    expect(privacy[1]!.details).toMatchObject({ orders: held });
+    expect(JSON.stringify(privacy)).not.toMatch(/gone@example/);
+
+    const later = (id: number, customer: number) =>
+      ingestOrderWebhook(
+        brandId,
+        { id, name: `#${id}`, created_at: new Date().toISOString(), source_name: "web", customer: { id: customer }, line_items: [] },
+        { shippingRegion: false },
+      );
+    await later(6001, 9_100_000);
+    await later(6002, 9_100_001);
+    const refs = await db.query<{ shopify_id: string; customer_ref: string | null }>(
+      `select shopify_id, customer_ref from orders where shopify_id in ('gid://shopify/Order/6001', 'gid://shopify/Order/6002') order by shopify_id`,
+    );
+    expect(refs.map((r) => r.customer_ref)).toEqual([null, ref(1)]);
+  });
+
   it("retries a failing job with backoff and gives up after its attempts", async () => {
     const { enqueueJob, runJobs } = await import("@/lib/jobs");
     const id = await enqueueJob("test.fail", {}, { maxAttempts: 2 });

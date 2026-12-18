@@ -139,6 +139,11 @@ export async function ingestInventory(brandId: string, lines: AsyncIterable<Line
 const LOCATION_REGION = `case when country is null then null when region is null or region = '' then upper(country)
                          else upper(country) || '-' || upper(regexp_replace(region, '^[A-Za-z]{2}-', '')) end`;
 
+/** The customer id, unless the shop asked for that customer to be erased. Expects the brand in $1. */
+const KEPT_CUSTOMER = (ref: string) =>
+  `case when ${ref} is null or exists (select 1 from customer_redactions cr where cr.brand_id = $1 and cr.ref_hash = encode(sha256(convert_to(${ref}, 'UTF8')), 'hex'))
+        then null else ${ref} end`;
+
 export async function ingestOrders(brandId: string, lines: AsyncIterable<Line>, db?: Queryable) {
   const variantByGid = new Map(
     (await query<{ id: string; shopify_id: string }>(`select id, shopify_id from variants where brand_id = $1`, [brandId], db)).map(
@@ -162,13 +167,14 @@ export async function ingestOrders(brandId: string, lines: AsyncIterable<Line>, 
   const flush = async () => {
     if (orders.length) {
       const rows = await query<{ id: string; shopify_id: string }>(
-        `insert into orders (brand_id, shopify_id, name, channel, location_id, created_at, cancelled_at, region_code)
-         select $1, r.shopify_id, r.name, r.channel, r.location_id, r.created_at, r.cancelled_at, r.region_code
+        `insert into orders (brand_id, shopify_id, name, channel, location_id, created_at, cancelled_at, region_code, customer_ref)
+         select $1, r.shopify_id, r.name, r.channel, r.location_id, r.created_at, r.cancelled_at, r.region_code, ${KEPT_CUSTOMER("r.customer_ref")}
            from jsonb_to_recordset($2::jsonb) as r(shopify_id text, name text, channel text, location_id uuid,
-                created_at timestamptz, cancelled_at timestamptz, region_code text)
+                created_at timestamptz, cancelled_at timestamptz, region_code text, customer_ref text)
          on conflict (brand_id, shopify_id) do update set
            name = excluded.name, channel = excluded.channel, location_id = excluded.location_id,
-           cancelled_at = excluded.cancelled_at, region_code = coalesce(excluded.region_code, orders.region_code)
+           cancelled_at = excluded.cancelled_at, region_code = coalesce(excluded.region_code, orders.region_code),
+           customer_ref = excluded.customer_ref
          returning id, shopify_id`,
         [
           brandId,
@@ -230,15 +236,17 @@ export async function ingestOrders(brandId: string, lines: AsyncIterable<Line>, 
 export async function ingestOrderWebhook(brandId: string, body: Record<string, unknown>, options: { shippingRegion: boolean }, db?: Queryable) {
   const { order, lines } = mapOrderWebhook(body, options);
   const row = await queryOne<{ id: string }>(
-    `insert into orders (brand_id, shopify_id, name, channel, location_id, created_at, cancelled_at, region_code)
-     select $1, $2::text, $3::text, $4::text, l.id, $6::timestamptz, $7::timestamptz, coalesce(${LOCATION_REGION.replace(/\b(country|region)\b/g, "l.$1")}, $8::text)
+    `insert into orders (brand_id, shopify_id, name, channel, location_id, created_at, cancelled_at, region_code, customer_ref)
+     select $1, $2::text, $3::text, $4::text, l.id, $6::timestamptz, $7::timestamptz, coalesce(${LOCATION_REGION.replace(/\b(country|region)\b/g, "l.$1")}, $8::text),
+            ${KEPT_CUSTOMER("$9::text")}
        from (select 1) one
        left join locations l on l.brand_id = $1 and l.shopify_id = $5::text
      on conflict (brand_id, shopify_id) do update set
        name = excluded.name, channel = excluded.channel, location_id = excluded.location_id,
-       cancelled_at = excluded.cancelled_at, region_code = coalesce(excluded.region_code, orders.region_code)
+       cancelled_at = excluded.cancelled_at, region_code = coalesce(excluded.region_code, orders.region_code),
+       customer_ref = coalesce(excluded.customer_ref, orders.customer_ref)
      returning id`,
-    [brandId, order.shopify_id, order.name, order.channel, order.location_shopify_id, order.created_at, order.cancelled_at, order.ship_region_code],
+    [brandId, order.shopify_id, order.name, order.channel, order.location_shopify_id, order.created_at, order.cancelled_at, order.ship_region_code, order.customer_ref],
     db,
   );
   if (lines.length) {

@@ -161,6 +161,7 @@ describe("orders/create webhook", () => {
       created_at: "2026-12-18T09:30:00-05:00",
       cancelled_at: null,
       ship_region_code: null,
+      customer_ref: null,
     });
     expect(JSON.stringify({ order, lines })).not.toMatch(/shopper|Main St/);
     expect(lines[0]).toEqual({
@@ -172,6 +173,17 @@ describe("orders/create webhook", () => {
       net_amount: 106,
     });
     expect(lines[1]!.variant_shopify_id).toBeNull();
+  });
+
+  it("keeps the customer's id and nothing else about them, and none for wholesale", () => {
+    const withCustomer = { ...body, customer: { id: 7001, email: "shopper@example.com", first_name: "Ann", phone: "+15555550100" } };
+    const { order } = mapOrderWebhook(withCustomer, { shippingRegion: false });
+    expect(order.customer_ref).toBe("gid://shopify/Customer/7001");
+    expect(JSON.stringify(order)).not.toMatch(/shopper|Ann|5555/);
+    expect(mapOrderWebhook({ ...withCustomer, company: { id: 9 } }, { shippingRegion: false }).order.customer_ref).toBeNull();
+    expect(mapOrder({ id: "gid://shopify/Order/2", createdAt: "2026-12-01T00:00:00Z", sourceName: "web", customer: { id: "gid://shopify/Customer/8" } }).customer_ref).toBe(
+      "gid://shopify/Customer/8",
+    );
   });
 
   it("reads the shipping province only when allowed", () => {

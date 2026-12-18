@@ -49,10 +49,10 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   border: 1px solid var(--warn); color: var(--warn); border-radius: 999px; padding: 2px 10px; }
 
 /* Big serif words as navigation */
-.modules { display: flex; gap: 36px; align-items: baseline; padding: 28px 0 24px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.modules { display: flex; gap: 30px; align-items: baseline; padding: 28px 0 24px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 main { padding-top: 36px; }
 .module {
-  font-family: var(--font-display); font-size: 56px; line-height: 1; letter-spacing: -0.01em;
+  font-family: var(--font-display); font-size: clamp(36px, 3.5vw, 50px); line-height: 1; letter-spacing: -0.01em;
   color: var(--text-3); transition: color 120ms ease;
 }
 .module:hover { color: var(--text); text-decoration: none; }
@@ -292,3 +292,9 @@ label.field.inline .label { font-size: 10px; }
 label.field.inline input[type="number"] { width: 84px; padding: 6px 10px; font-size: 13px; }
 .rules-foot { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: end; padding: 16px 20px 20px; border-top: 1px solid var(--line); }
 .rules-foot .btn { margin-left: auto; }
+
+/* --- Marketing ------------------------------------------------------------ */
+tr.gap-row td { color: var(--text-3); font-size: 13px; text-align: center; padding: 10px; }
+details.more { margin-top: 12px; }
+details.more > summary { cursor: pointer; color: var(--text-2); font-size: 13px; padding: 6px 0; }
+details.more[open] > summary { margin-bottom: 10px; }

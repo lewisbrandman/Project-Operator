@@ -142,6 +142,8 @@ export async function pollBulkOperation(job: Job) {
         : await ingestOrders(shop.brandId, lines);
   if (op.kind === "inventory") await snapshotInventory(shop.brandId);
   await query(`update bulk_operations set ingested_at = now() where id = $1`, [id]);
+  // New orders mean new customer scores.
+  if (op.kind === "orders") await enqueueJob("marketing.refresh", {}, { brandId: shop.brandId });
   await audit({ brandId: shop.brandId, actor: "system", action: `shopify.bulk.ingested`, subject: op.kind, details: counts });
 }
 

@@ -2,7 +2,7 @@
 
 The operating platform for fashion brands on Shopify. One website where the people who run the business plan, allocate and merchandise. Shopify stays the record of transactions.
 
-It has five tabs so far (Marketing, for customer lifetime value, is next): Trading, Allocation, Merchandising, Suppliers and Finance. The [product plan](https://claude.ai/artifact/LPkrg92WZ3JaRc8szDvTt9) describes where it goes next.
+It has six tabs: Trading, Allocation, Merchandising, Suppliers, Finance and Marketing. The [product plan](https://claude.ai/artifact/LPkrg92WZ3JaRc8szDvTt9) describes where it goes next.
 
 - **Shopify connection.** OAuth install with expiring offline tokens, encrypted at rest. A bulk sync of locations, products, variants, stock in four states, and a year of online and POS orders. Webhooks for uninstall, bulk completion and stock changes, plus a nightly catch-up sync.
 - **Trading view.** Last week's net sales by channel, category cover and sell-through, and best sellers with cover status.
@@ -26,10 +26,18 @@ It has five tabs so far (Marketing, for customer lifetime value, is next): Tradi
   6. **Selling fastest:** the hottest 20%. Pushed.
   7. **Too much stock:** every 6th place.
   8. **Carted, not bought:** goes on the cart-recovery email list.
+  9. **Front door** (off by default): in a region where under 40% of orders come from returning customers, a style family whose first-time buyers come back more than buyers like them is pushed, if 80% of its sizes are in stock online. It waits for a holdout test because it may mark good customers rather than make them.
 
   Engagement rules compare a style with the other styles in the same region, and only once it has 30 views in 7 days.
 - **Online engagement.** The web pixel in `extensions/operator-pixel` counts collection impressions, product views, adds to cart and purchases for each variant and posts them to `POST /api/storefront/events`. Operator keeps hourly counts per style, colour and region (`engagement_buckets`), with the region from the request's geo headers. It keeps no client id, IP address or anything else about the shopper. The pixel runs only for shoppers who allow analytics, and Operator turns it on at install with `webPixelCreate` (scopes `write_pixels`, `read_customer_events`). The table also takes `ga4` and `import` sources.
 - **On the site.** `GET /api/storefront/rail?shop=…` returns the shopper's regional order: handles, variant ids and badges such as "Just sold in Ontario", never sales figures. The region comes from the host's geo headers (Vercel or Cloudflare), or from the market country. The theme app extension in `extensions/operator-storefront` adds an **Operator rail** block that draws the cards from the store's own product data, in the shopper's currency. To preview another region, add `?operator_region=CA-ON` to any store page.
+- **Marketing (customer lifetime value).** Orders carry Shopify's customer id and nothing else about the customer (scope `read_customers`; wholesale and guests carry none). Each night, and after each order sync, `refreshCustomerValues` in `src/lib/marketing/customers.ts`:
+  - fits a modified BG/NBD model (a customer may stop after any order, the first included) and Gamma-Gamma on net spend, in `src/lib/marketing/ltv.ts`, with no Python needed;
+  - scores each customer's chance of still buying, expected orders and net sales over 52 weeks, and puts them in a segment: best, new, due a second order, regulars, slipping, lapsed. One-order customers are judged against the brand's own days-to-second-order curve;
+  - scores each style family as a **front door**: how often its first-time buyers order again within 90 days, against buyers who started in the same channel, at the same discount and in the same month, shrunk toward the average by 100 buyers;
+  - measures how many store orders carry a customer, and each region's share of orders from returning customers.
+
+  The tab shows segments, cohorts compared at equal age, front doors and regions, and three email lists (second order, win back the valuable, both channels) as CSVs of Shopify customer ids. Each list holds back a stable random 10–15% so its real effect can be measured. A `customers/redact` webhook removes the customer's id from orders and scores and keeps only a hash, so a later sync can't bring it back.
 - **Suppliers.** Each supplier record holds:
   - terms: lead time, deposit, balance days, currency, minimum order;
   - delivery record: share of orders on time and actual lead time;
@@ -66,6 +74,7 @@ To demo on a real brand's range, build a catalog from its public Shopify feed an
 npx tsx scripts/catalog.ts --store www.psychobunny.com --out db/demo/psycho-bunny.json   # already saved in the repo
 npm run db:seed-demo -- --catalog db/demo/psycho-bunny.json --brand "Psycho Bunny (demo numbers)"
 npx tsx scripts/demo-engagement.ts      # redo only the made-up engagement; the seed already runs it
+npx tsx scripts/demo-customers.ts       # redo only the made-up customers and their scores; the seed already runs it
 ```
 
 To create your own brand and owner login:

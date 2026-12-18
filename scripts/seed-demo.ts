@@ -17,6 +17,7 @@ import { ensureRegions } from "../src/lib/merch/load";
  */
 import { readFileSync } from "node:fs";
 import type { CatalogItem } from "./catalog";
+import { seedDemoCustomers } from "./demo-customers";
 import { seedDemoEngagement } from "./demo-engagement";
 
 const arg = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
@@ -156,19 +157,32 @@ async function main() {
   const lines: { order_id: string; variant_id: string; quantity: number; net_quantity: number; net_amount: number }[] = [];
   const snapshots: { week_start: string; variant_id: string; location_id: string; on_hand: number }[] = [];
   const levels: { variant_id: string; location_id: string; available: number; on_hand: number; incoming: number }[] = [];
-  const orderIdFor = new Map<string, string>();
+  const orderIdFor = new Map<string, { id: string; left: number }>();
   const regionOfStore = new Map(stores.map((s) => [s.id, s.region]));
+  // Sales are rung up as baskets of a unit or a few, as customers buy them, so each order can belong to a customer.
+  let basketSeed = 20261218;
+  const basketRand = () => {
+    basketSeed = (basketSeed + 0x6d2b79f5) | 0;
+    let t = Math.imul(basketSeed ^ (basketSeed >>> 15), 1 | basketSeed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const basketSize = (online: boolean) => {
+    const r = basketRand();
+    return online ? (r < 0.55 ? 1 : r < 0.85 ? 2 : r < 0.96 ? 3 : 4) : r < 0.6 ? 1 : r < 0.88 ? 2 : 3;
+  };
   const orderFor = (channel: string, locationId: string | null, day: Date) => {
     const region = locationId ? regionOfStore.get(locationId) ?? null : onlineRegion();
     const k = `${channel}|${locationId ?? region}|${day.toISOString().slice(0, 10)}`;
-    let id = orderIdFor.get(k);
-    if (!id) {
-      id = crypto.randomUUID();
-      orderIdFor.set(k, id);
-      const at = new Date(day.getTime() + (10 + Math.floor(rand() * 9)) * 3600000);
-      orders.push({ id, channel, location_id: locationId, created_at: at.toISOString(), region_code: region });
+    let basket = orderIdFor.get(k);
+    if (!basket || basket.left <= 0) {
+      basket = { id: crypto.randomUUID(), left: basketSize(channel === "online") };
+      orderIdFor.set(k, basket);
+      const at = new Date(day.getTime() + (10 + basketRand() * 11) * 3600000);
+      orders.push({ id: basket.id, channel, location_id: locationId, created_at: at.toISOString(), region_code: region });
     }
-    return id;
+    basket.left -= 1;
+    return basket.id;
   };
   const sell = (channel: string, locationId: string | null, weeksAgo: number, v: V, units: number) => {
     for (let u = 0; u < units; u++) {
@@ -317,6 +331,8 @@ async function main() {
   const regions = await ensureRegions(brandId);
   // Made-up online engagement, as the Operator pixel would count it, ending in these online orders.
   const engagement = await seedDemoEngagement(brandId, now);
+  // Made-up customers behind the store and online orders, then their scores.
+  const customers = await seedDemoCustomers(brandId, now);
   // A merchandiser's call to show: the newest drop pinned everywhere.
   const pinned = await queryOne<{ id: string }>(
     `select p.id from products p where p.brand_id = $1 and 'new' = any(p.tags) order by p.created_at_shopify desc, p.title limit 1`,
@@ -336,6 +352,7 @@ async function main() {
 
   console.log(`Seeded ${BRAND}: ${stores.length} stores, ${variants.length} SKUs, ${orders.length} orders, ${lines.length} units sold.`);
   console.log(`${warehouseOut} SKUs are out of stock in the warehouse. ${liveUnits} units sold this week so far, across ${regions.length} regions. ${supplierCount} suppliers. ${engagement.buckets} engagement buckets.`);
+  console.log(`${customers.customers} demo customers on ${customers.identified} of ${customers.orders} orders; ${customers.scored} scored.`);
   console.log(`Sign in as ${email}${process.env.DEMO_PASSWORD ? " with DEMO_PASSWORD" : ` with password: ${password}`}`);
 }
 

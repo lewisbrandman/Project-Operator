@@ -5,6 +5,9 @@ import type { Block, Call, EngagementBucket, EngagementSignal, MerchItem, MerchO
 
 /** How far a rule lifts a style's score; selling alone scores up to about 1. */
 const UNDER_SEEN_LIFT = 0.5;
+const FRONT_DOOR_LIFT = 0.35;
+/** A region still winning new customers: under this share of its orders come from returning ones. */
+export const NEW_REGION_SHARE = 0.4;
 const RISING_LIFT = 0.25;
 
 const HOUR = 3_600_000;
@@ -100,6 +103,8 @@ export function stockGuard(item: MerchItem, policy: MerchPolicy): string | null 
 
 type Work = Omit<RankedItem, "position" | "block" | "reason" | "badge" | "flags" | "rules"> & {
   block: Block | null;
+  /** The style family's front-door score, when the rule applies here. */
+  frontDoor: number | null;
   guard: string | null;
   fresh: number;
   flags: string[];
@@ -127,6 +132,8 @@ export function rankRegion(args: {
   policy: MerchPolicy;
   now: Date;
   engagement?: EngagementBucket[];
+  /** From the Marketing tab: front-door scores by product, and each region's share of orders from returning customers. */
+  frontDoors?: FrontDoors;
 }): Ranking {
   const { items, region, policy, now } = args;
   const on = (id: RuleId) => policy.rules?.[id] !== false;
@@ -156,6 +163,8 @@ export function rankRegion(args: {
       ew * (e && maxAdds > 0 ? e.adds / maxAdds : 0);
     if (on("under_seen") && sig.includes("under_seen")) score += UNDER_SEEN_LIFT;
     if (on("rising") && sig.includes("rising")) score += RISING_LIFT;
+    const door = frontDoorFor(item, region, args.frontDoors, on("front_door"));
+    if (door !== null) score += FRONT_DOOR_LIFT;
     if (override?.action === "push") score += 1;
     return {
       item,
@@ -167,6 +176,7 @@ export function rankRegion(args: {
       engagement: e,
       signals: sig,
       guard: on("stock_guard") ? stockGuard(item, policy) : null,
+      frontDoor: door,
       call: "hold" as Call,
       block: null,
       rule: null,
@@ -184,6 +194,7 @@ export function rankRegion(args: {
     const overstocked = w.fresh === 0 && (w.coverWeeks === null ? w.item.unitsTotal > 0 : w.coverWeeks > policy.clearCoverWeeks);
     if (w.guard) [w.call, w.rule] = ["pull", "stock_guard"];
     else if (w.override?.action === "push") w.call = "push";
+    else if (w.frontDoor !== null) [w.call, w.rule] = ["push", "front_door"];
     else if (fits(w, "looked_not_bought")) [w.call, w.rule] = [overstocked && on("clearing") ? "clear" : "hold", "looked_not_bought"];
     else if (fits(w, "under_seen")) [w.call, w.rule] = ["push", "under_seen"];
     else if (fits(w, "rising")) [w.call, w.rule] = ["push", "rising"];
@@ -305,6 +316,9 @@ function reasonFor(w: Work, block: Block, region: Region | null, policy: MerchPo
   if (block === "buried") return `Buried by hand${scope}`;
   if (block === "just_sold") return `Sold${where} ${ago(w.lastSoldInRegion!, now)}`;
   if (w.override?.action === "push") return `Pushed by hand${scope}`;
+  if (w.rule === "front_door" && w.frontDoor !== null) {
+    return `Front door: its first-time buyers come back ${w.frontDoor.toFixed(2)}× as often as buyers like them, and${where} most orders are from new customers`;
+  }
   if (w.rule === "under_seen" && e) {
     return `Converts, few see it: ${pct(e.buyRate)} of ${e.views} views${where} bought, ${pct(e.addRate)} added to cart`;
   }
@@ -345,4 +359,20 @@ export function railFrom(ranking: Ranking, count: number): RankedItem[] {
     if (out.length >= count) break;
   }
   return out;
+}
+
+export type FrontDoors = { lifts: Map<string, number>; returningShare: Map<string, number> };
+
+/**
+ * A front door counts only in a region still winning new customers, and only
+ * with most of its sizes in stock online: pushing a style a shopper can't buy
+ * in their size costs more than the order.
+ */
+function frontDoorFor(item: MerchItem, region: Region | null, doors: FrontDoors | undefined, on: boolean) {
+  if (!on || !doors || !region) return null;
+  const lift = doors.lifts.get(item.productId);
+  const share = doors.returningShare.get(region.code);
+  if (lift === undefined || share === undefined || share >= NEW_REGION_SHARE) return null;
+  if (item.sizesTotal <= 0 || item.sizesOnline / item.sizesTotal < 0.8) return null;
+  return lift;
 }
