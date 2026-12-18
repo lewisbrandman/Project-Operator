@@ -13,7 +13,7 @@ const schema = z.object({
   SHOPIFY_API_VERSION: z.string().default("2026-10"),
   SHOPIFY_SCOPES: z
     .string()
-    .default("read_products,read_inventory,read_locations,read_orders,write_inventory,write_inventory_transfers"),
+    .default("read_products,read_inventory,read_locations,read_orders,write_inventory,write_inventory_transfers,write_pixels,read_customer_events"),
   CRON_SECRET: z.string().optional(),
   /**
    * Read the province and country of online orders' shipping addresses so

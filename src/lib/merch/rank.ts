@@ -1,5 +1,11 @@
+import { engagementCounts, engagementFor, pct } from "./engagement";
 import { regionFor } from "./regions";
-import type { Block, Call, MerchItem, MerchOverride, MerchPolicy, Ranking, RankedItem, Region, SaleBucket } from "./types";
+import type { RuleId } from "./rules";
+import type { Block, Call, EngagementBucket, EngagementSignal, MerchItem, MerchOverride, MerchPolicy, Ranking, RankedItem, Region, SaleBucket } from "./types";
+
+/** How far a rule lifts a style's score; selling alone scores up to about 1. */
+const UNDER_SEEN_LIFT = 0.5;
+const RISING_LIFT = 0.25;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -92,7 +98,7 @@ export function stockGuard(item: MerchItem, policy: MerchPolicy): string | null 
   return null;
 }
 
-type Work = Omit<RankedItem, "position" | "block" | "reason" | "badge" | "flags"> & {
+type Work = Omit<RankedItem, "position" | "block" | "reason" | "badge" | "flags" | "rules"> & {
   block: Block | null;
   guard: string | null;
   fresh: number;
@@ -107,6 +113,10 @@ type Work = Omit<RankedItem, "position" | "block" | "reason" | "badge" | "flags"
  * the rest by score with a style that needs clearing in every Nth place, then
  * buried styles, then styles the stock guard holds back. Hidden styles are
  * listed last and never reach the site.
+ *
+ * Rules (see rules.ts) set the rest, in order, and each style records the
+ * rule that placed it. Online engagement, when there is any, also adds
+ * add-to-cart intent to the score.
  */
 export function rankRegion(args: {
   items: MerchItem[];
@@ -116,9 +126,15 @@ export function rankRegion(args: {
   region: Region | null;
   policy: MerchPolicy;
   now: Date;
+  engagement?: EngagementBucket[];
 }): Ranking {
   const { items, region, policy, now } = args;
+  const on = (id: RuleId) => policy.rules?.[id] !== false;
   const stats = salesStats(args.sales, args.regions, region, policy, now);
+  const { engagement, signals } = engagementFor(engagementCounts(args.engagement ?? [], args.regions, region, now), policy.minViews);
+  let maxAdds = 0;
+  for (const e of engagement.values()) maxAdds = Math.max(maxAdds, e.adds);
+  const ew = Math.max(0, policy.engagementWeight);
   const empty: Stats = { regionalHeat: 0, nationalHeat: 0, regionalUnits24h: 0, regionalUnits7d: 0, nationalUnits7d: 0, lastSoldInRegion: null };
   let maxRegional = 0;
   let maxNational = 0;
@@ -131,10 +147,15 @@ export function rankRegion(args: {
     const s = stats.get(item.key) ?? empty;
     const fresh = newness(item, policy, now);
     const override = overrideFor(item, args.overrides, region);
+    const e = engagement.get(item.key) ?? null;
+    const sig = signals.get(item.key) ?? [];
     let score =
       policy.regionalWeight * (maxRegional > 0 ? s.regionalHeat / maxRegional : 0) +
       policy.nationalWeight * (maxNational > 0 ? s.nationalHeat / maxNational : 0) +
-      policy.newnessWeight * fresh;
+      policy.newnessWeight * fresh +
+      ew * (e && maxAdds > 0 ? e.adds / maxAdds : 0);
+    if (on("under_seen") && sig.includes("under_seen")) score += UNDER_SEEN_LIFT;
+    if (on("rising") && sig.includes("rising")) score += RISING_LIFT;
     if (override?.action === "push") score += 1;
     return {
       item,
@@ -143,26 +164,35 @@ export function rankRegion(args: {
       fresh,
       coverWeeks: coverWeeks(item),
       override,
-      guard: stockGuard(item, policy),
+      engagement: e,
+      signals: sig,
+      guard: on("stock_guard") ? stockGuard(item, policy) : null,
       call: "hold" as Call,
       block: null,
+      rule: null,
       flags: [],
     };
   });
 
-  // Calls. Push goes to the hottest share of styles that are selling and in stock.
+  // Calls, by the first rule that fits. "Selling fastest" goes to the hottest share of styles that sell and are in stock.
   const selling = work
     .filter((w) => !w.guard && (w.regionalHeat > 0 || w.nationalHeat > 0))
     .sort((a, b) => b.score - a.score);
-  const pushKeys = new Set(selling.slice(0, Math.ceil(selling.length * policy.pushShare)).map((w) => w.item.key));
+  const pushKeys = new Set(on("selling") ? selling.slice(0, Math.ceil(selling.length * policy.pushShare)).map((w) => w.item.key) : []);
+  const fits = (w: Work, id: RuleId) => on(id) && w.signals.includes(id as EngagementSignal);
   for (const w of work) {
-    if (w.guard) w.call = "pull";
-    else if (pushKeys.has(w.item.key) || w.override?.action === "push") w.call = "push";
-    else if (w.fresh === 0 && (w.coverWeeks === null ? w.item.unitsTotal > 0 : w.coverWeeks > policy.clearCoverWeeks)) w.call = "clear";
+    const overstocked = w.fresh === 0 && (w.coverWeeks === null ? w.item.unitsTotal > 0 : w.coverWeeks > policy.clearCoverWeeks);
+    if (w.guard) [w.call, w.rule] = ["pull", "stock_guard"];
+    else if (w.override?.action === "push") w.call = "push";
+    else if (fits(w, "looked_not_bought")) [w.call, w.rule] = [overstocked && on("clearing") ? "clear" : "hold", "looked_not_bought"];
+    else if (fits(w, "under_seen")) [w.call, w.rule] = ["push", "under_seen"];
+    else if (fits(w, "rising")) [w.call, w.rule] = ["push", "rising"];
+    else if (pushKeys.has(w.item.key)) [w.call, w.rule] = ["push", "selling"];
+    else if (on("clearing") && overstocked) [w.call, w.rule] = ["clear", "clearing"];
     else w.call = "hold";
   }
 
-  // Blocks.
+  // Blocks. A merchandiser's own call comes first, then the rules in order.
   const windowStart = now.getTime() - policy.justSoldHours * HOUR;
   for (const w of work) {
     const action = w.override?.action;
@@ -174,7 +204,11 @@ export function rankRegion(args: {
   const recent = work
     .filter((w) => w.block === null && w.lastSoldInRegion && w.lastSoldInRegion.getTime() >= windowStart)
     .sort((a, b) => b.lastSoldInRegion!.getTime() - a.lastSoldInRegion!.getTime() || b.score - a.score);
-  for (const w of recent.slice(0, Math.max(0, policy.justSoldSlots))) w.block = "just_sold";
+  for (const w of recent.slice(0, on("just_sold") ? Math.max(0, policy.justSoldSlots) : 0)) {
+    w.block = "just_sold";
+    if (!w.override) w.rule = "just_sold";
+  }
+  for (const w of work) if (w.block === null && !w.override && w.rule === "looked_not_bought") w.block = "buried";
   for (const w of work) if (w.block === null) w.block = "ranked";
 
   const byScore = (a: Work, b: Work) =>
@@ -224,7 +258,8 @@ export function rankRegion(args: {
     let badge: string | null = null;
     if (policy.showBadges && block !== "hidden" && block !== "pulled") {
       if ((block === "just_sold" || block === "pinned") && soldRecently) badge = region ? `Just sold in ${region.name}` : "Just sold";
-      else if (w.call === "push") badge = region ? `Trending in ${region.name}` : "Trending";
+      // "Trending" only for what sells; a style pushed for converting well isn't trending yet.
+      else if (w.call === "push" && w.rule !== "under_seen" && (w.regionalUnits7d > 0 || !region)) badge = region ? `Trending in ${region.name}` : "Trending";
       else if (w.fresh > 0) badge = "New";
     }
     return {
@@ -241,6 +276,14 @@ export function rankRegion(args: {
       lastSoldInRegion: w.lastSoldInRegion,
       coverWeeks: w.coverWeeks === null ? null : Math.round(w.coverWeeks * 10) / 10,
       override: w.override,
+      engagement: w.engagement,
+      signals: w.signals,
+      // A merchandiser's own call is never put down to a rule.
+      rule: w.override ? null : w.rule,
+      rules: [
+        ...(w.rule && !w.override ? [w.rule] : []),
+        ...(policy.rules?.carted_not_bought !== false && w.signals.includes("carted_not_bought") ? (["carted_not_bought"] as RuleId[]) : []),
+      ],
       reason: reasonFor(w, block, region, policy, now),
       badge,
       flags,
@@ -255,9 +298,21 @@ function reasonFor(w: Work, block: Block, region: Region | null, policy: MerchPo
   if (block === "hidden") return `Hidden from the site by hand${scope}`;
   if (block === "pinned") return `Pinned by hand${scope}`;
   if (block === "pulled") return `Held back: ${w.guard}`;
+  const e = w.engagement;
+  if (block === "buried" && w.rule === "looked_not_bought" && e) {
+    return `Looked at, not bought: ${e.views} views${where}, ${pct(e.addRate)} added to cart. Buried until it converts`;
+  }
   if (block === "buried") return `Buried by hand${scope}`;
   if (block === "just_sold") return `Sold${where} ${ago(w.lastSoldInRegion!, now)}`;
   if (w.override?.action === "push") return `Pushed by hand${scope}`;
+  if (w.rule === "under_seen" && e) {
+    return `Converts, few see it: ${pct(e.buyRate)} of ${e.views} views${where} bought, ${pct(e.addRate)} added to cart`;
+  }
+  if (w.rule === "rising" && e) {
+    return e.viewsBefore > 0
+      ? `Interest rising: ${e.views} views${where} this week, up from ${e.viewsBefore}`
+      : `Interest rising: ${e.views} views${where} this week, its first`;
+  }
   if (w.call === "push") {
     if (region && w.regionalUnits24h > 0) return `Hot: ${w.regionalUnits24h} sold${where} in 24 h, ${w.nationalUnits7d} everywhere in 7 days`;
     if (region && w.regionalUnits7d > 0) return `Hot: ${w.regionalUnits7d} sold${where} in 7 days, ${w.nationalUnits7d} everywhere`;
@@ -273,6 +328,7 @@ function reasonFor(w: Work, block: Block, region: Region | null, policy: MerchPo
     return `New: launched ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`}`;
   }
   if (w.fresh > 0) return "New";
+  if (e && w.signals.includes("carted_not_bought")) return `Carted, not bought: ${e.adds} added${where}, ${e.purchases} bought`;
   if (w.regionalUnits7d > 0) return `Steady: ${w.regionalUnits7d} sold${where} in 7 days`;
   return `No sales${where} in 7 days`;
 }

@@ -265,7 +265,30 @@ td div.tag { margin: 6px 0 0; }
 .with-thumb { display: flex; gap: 12px; align-items: center; }
 .feed-row.with-thumb, .activity-row.with-thumb { display: flex; }
 .with-thumb.top { align-items: flex-start; }
-td.style-cell { min-width: 250px; }
+td.style-cell { min-width: 220px; }
 table.middle td { vertical-align: middle; }
-table.ranking .reason { max-width: 30ch; }
+table.ranking .reason { max-width: 28ch; }
+table.ranking td.online { white-space: nowrap; }
 .card-art img.art { background: #eef0f3; }
+
+/* --- Rules and online engagement ------------------------------------------------- */
+.tag.quiet { border-color: var(--line); color: var(--text-2); }
+td.call-cell .tag { margin-top: 6px; }
+.funnel { display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 2px; padding: 0; margin-bottom: 16px; align-items: stretch; }
+.funnel > div { display: grid; gap: 4px; padding: 16px 20px; background: var(--raised); }
+.funnel > div:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.funnel strong { font-family: var(--font-serif); font-weight: 400; font-size: 30px; line-height: 1.1; }
+.funnel .muted { font-size: 13px; }
+.funnel-note { align-self: center; padding: 0 20px; }
+.rules-table td { vertical-align: middle; }
+.rules-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: #ffffff; }
+.rule-name { font-weight: 600; }
+.rule-then { color: var(--text-2); font-size: 13px; max-width: 34ch; }
+tr.rule-off td { opacity: 0.45; }
+tr.rule-off td:first-child { opacity: 1; }
+.rule-settings { display: flex; gap: 10px; flex-wrap: wrap; }
+label.field.inline { gap: 4px; }
+label.field.inline .label { font-size: 10px; }
+label.field.inline input[type="number"] { width: 84px; padding: 6px 10px; font-size: 13px; }
+.rules-foot { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: end; padding: 16px 20px 20px; border-top: 1px solid var(--line); }
+.rules-foot .btn { margin-left: auto; }

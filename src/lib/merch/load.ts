@@ -1,7 +1,7 @@
 import { query, type Queryable } from "../db";
 import { rankRegion } from "./rank";
 import { regionFor, regionName } from "./regions";
-import { DEFAULT_MERCH_POLICY, type MerchItem, type MerchOverride, type MerchPolicy, type Region, type SaleBucket } from "./types";
+import { DEFAULT_MERCH_POLICY, type EngagementBucket, type MerchItem, type MerchOverride, type MerchPolicy, type Region, type SaleBucket } from "./types";
 
 /** "CA-ON" for a location or an order's region columns. */
 const LOCATION_REGION = `case when l.country is null then null when l.region is null or l.region = '' then upper(l.country)
@@ -47,7 +47,8 @@ export async function loadRegions(brandId: string, db?: Queryable): Promise<Regi
 
 export async function loadMerchPolicy(brandId: string, db?: Queryable): Promise<MerchPolicy> {
   const rows = await query<{ settings: Partial<MerchPolicy> }>(`select settings from merch_policies where brand_id = $1`, [brandId], db);
-  return { ...DEFAULT_MERCH_POLICY, ...(rows[0]?.settings ?? {}) };
+  const settings = rows[0]?.settings ?? {};
+  return { ...DEFAULT_MERCH_POLICY, ...settings, rules: { ...DEFAULT_MERCH_POLICY.rules, ...(settings.rules ?? {}) } };
 }
 
 export async function saveMerchPolicy(brandId: string, policy: MerchPolicy, db?: Queryable) {
@@ -161,6 +162,38 @@ export async function loadSales(brandId: string, policy: MerchPolicy, db?: Query
   return rows.map((r) => ({ key: `${r.product_id}|${r.color}`, regionCode: r.region_code, lastAt: r.last_at, units: r.units }));
 }
 
+/** Fourteen days of online engagement by style, colour, region and hour, every source added together. */
+export async function loadEngagement(brandId: string, db?: Queryable): Promise<EngagementBucket[]> {
+  const rows = await query<{ product_id: string; color: string; region_code: string | null; hour: Date; impressions: number; views: number; adds: number; purchases: number }>(
+    `select product_id, color, region_code, hour,
+            sum(impressions)::int as impressions, sum(views)::int as views, sum(adds)::int as adds, sum(purchases)::int as purchases
+       from engagement_buckets
+      where brand_id = $1 and hour > now() - interval '14 days'
+      group by product_id, color, region_code, hour`,
+    [brandId],
+    db,
+  );
+  return rows.map((r) => ({
+    key: `${r.product_id}|${r.color}`,
+    regionCode: r.region_code,
+    hour: r.hour,
+    impressions: r.impressions,
+    views: r.views,
+    adds: r.adds,
+    purchases: r.purchases,
+  }));
+}
+
+/** Where engagement came from in the last 14 days, for the page to say so. */
+export async function engagementSources(brandId: string, db?: Queryable): Promise<string[]> {
+  const rows = await query<{ source: string }>(
+    `select distinct source from engagement_buckets where brand_id = $1 and hour > now() - interval '14 days' order by 1`,
+    [brandId],
+    db,
+  );
+  return rows.map((r) => r.source);
+}
+
 export async function loadOverrides(brandId: string, db?: Queryable): Promise<MerchOverride[]> {
   const rows = await query<{ id: string; product_id: string; color: string; region_code: string | null; action: MerchOverride["action"]; created_at: Date }>(
     `select id, product_id, color, region_code, action, created_at from merch_overrides
@@ -183,9 +216,9 @@ export async function rankForBrand(
     loadMerchItems(brandId, { category: options.category }, db),
     loadOverrides(brandId, db),
   ]);
-  const sales = await loadSales(brandId, policy, db);
+  const [sales, engagement] = await Promise.all([loadSales(brandId, policy, db), loadEngagement(brandId, db)]);
   const region = options.regionCode ? regionFor(options.regionCode, regions) : null;
-  const ranking = rankRegion({ items, sales, overrides, regions, region, policy, now: options.now ?? new Date() });
+  const ranking = rankRegion({ items, sales, engagement, overrides, regions, region, policy, now: options.now ?? new Date() });
   return { ranking, regions, policy };
 }
 

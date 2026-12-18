@@ -1,0 +1,30 @@
+# Operator web pixel: counts what shoppers do with each style (collection
+# impressions, product views, adds to cart, purchases) for Merchandising.
+# Operator turns it on for the shop after install (webPixelCreate), with the
+# endpoint and shop below as its settings.
+type = "web_pixel_extension"
+name = "operator-pixel"
+runtime_context = "strict"
+
+# Runs only for shoppers who allow analytics. It is not used for marketing and
+# nothing is sold, so those are not required.
+[customer_privacy]
+analytics = true
+marketing = false
+preferences = false
+sale_of_data = "disabled"
+
+[settings]
+type = "object"
+
+[settings.fields.endpoint]
+name = "Operator events URL"
+description = "Where the pixel sends counts, e.g. https://app.example.com/api/storefront/events"
+type = "single_line_text_field"
+validations = [{ name = "min", value = "10" }]
+
+[settings.fields.shop]
+name = "Shop domain"
+description = "This shop's myshopify.com domain"
+type = "single_line_text_field"
+validations = [{ name = "min", value = "3" }]

@@ -1,0 +1,88 @@
+/**
+ * The rules that set what shoppers see, in the order they apply. A
+ * merchandiser's own pin, push, bury or hide beats every rule; otherwise the
+ * first rule that fits a style decides its place, and the page says which.
+ */
+
+export const RULE_IDS = [
+  "stock_guard",
+  "just_sold",
+  "looked_not_bought",
+  "under_seen",
+  "rising",
+  "selling",
+  "clearing",
+  "carted_not_bought",
+] as const;
+export type RuleId = (typeof RULE_IDS)[number];
+
+export type RuleInfo = {
+  name: string;
+  when: string;
+  then: string;
+  /** What the rule does to a style's place. */
+  effect: "pull" | "top" | "bury" | "push" | "clear" | "email";
+  /** Uses online engagement, so it needs the pixel or another source. */
+  engagement: boolean;
+};
+
+export const RULES: Record<RuleId, RuleInfo> = {
+  stock_guard: {
+    name: "Broken sizes",
+    when: "Too few sizes or units are in stock online",
+    then: "Held back from the top until stock is back, so no one lands on a style they can't buy",
+    effect: "pull",
+    engagement: false,
+  },
+  just_sold: {
+    name: "Sold here",
+    when: "A style sells in a region",
+    then: "Takes one of the top places there for a while",
+    effect: "top",
+    engagement: false,
+  },
+  looked_not_bought: {
+    name: "Looked at, not bought",
+    when: "Among the most viewed, with half the usual adds to cart or fewer, and selling no better than most",
+    then: "Buried below the ranked styles until it converts; check price, photos, fit and sizes",
+    effect: "bury",
+    engagement: true,
+  },
+  under_seen: {
+    name: "Converts, few see it",
+    when: "Turns views into purchases half as well again as most, but is seen less than most",
+    then: "Pushed up, so more shoppers see it",
+    effect: "push",
+    engagement: true,
+  },
+  rising: {
+    name: "Interest rising",
+    when: "Views up by half or more on the week before",
+    then: "Pushed up while the interest lasts",
+    effect: "push",
+    engagement: true,
+  },
+  selling: {
+    name: "Selling fastest",
+    when: "Among the hottest sellers, here and everywhere",
+    then: "Pushed: the best places, and the ad budget",
+    effect: "push",
+    engagement: false,
+  },
+  clearing: {
+    name: "Too much stock",
+    when: "No longer new, with more weeks of cover than the limit",
+    then: "Gets every Nth place, so it sells through",
+    effect: "clear",
+    engagement: false,
+  },
+  carted_not_bought: {
+    name: "Carted, not bought",
+    when: "Added to cart, but bought from the cart less than half as often as most",
+    then: "Goes on the cart-recovery email list; check sizes and shipping",
+    effect: "email",
+    engagement: true,
+  },
+};
+
+export const DEFAULT_RULES: Record<RuleId, boolean> = Object.fromEntries(RULE_IDS.map((id) => [id, true])) as Record<RuleId, boolean>;

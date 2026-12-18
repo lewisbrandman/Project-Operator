@@ -17,6 +17,7 @@ import { ensureRegions } from "../src/lib/merch/load";
  */
 import { readFileSync } from "node:fs";
 import type { CatalogItem } from "./catalog";
+import { seedDemoEngagement } from "./demo-engagement";
 
 const arg = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const catalog: CatalogItem[] | null = arg("--catalog") ? JSON.parse(readFileSync(arg("--catalog")!, "utf8")) : null;
@@ -314,6 +315,8 @@ async function main() {
   const supplierCount = await seedSuppliers(brandId, variants, now);
 
   const regions = await ensureRegions(brandId);
+  // Made-up online engagement, as the Operator pixel would count it, ending in these online orders.
+  const engagement = await seedDemoEngagement(brandId, now);
   // A merchandiser's call to show: the newest drop pinned everywhere.
   const pinned = await queryOne<{ id: string }>(
     `select p.id from products p where p.brand_id = $1 and 'new' = any(p.tags) order by p.created_at_shopify desc, p.title limit 1`,
@@ -332,7 +335,7 @@ async function main() {
   await query(`insert into memberships (user_id, brand_id, role) values ($1, $2, 'owner') on conflict do nothing`, [user!.id, brandId]);
 
   console.log(`Seeded ${BRAND}: ${stores.length} stores, ${variants.length} SKUs, ${orders.length} orders, ${lines.length} units sold.`);
-  console.log(`${warehouseOut} SKUs are out of stock in the warehouse. ${liveUnits} units sold this week so far, across ${regions.length} regions. ${supplierCount} suppliers.`);
+  console.log(`${warehouseOut} SKUs are out of stock in the warehouse. ${liveUnits} units sold this week so far, across ${regions.length} regions. ${supplierCount} suppliers. ${engagement.buckets} engagement buckets.`);
   console.log(`Sign in as ${email}${process.env.DEMO_PASSWORD ? " with DEMO_PASSWORD" : ` with password: ${password}`}`);
 }
 

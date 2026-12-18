@@ -239,6 +239,44 @@ describe.skipIf(!url)("database flow", () => {
     expect(missing.status).toBe(404);
   });
 
+  it("counts the storefront pixel's events into the region's engagement, keeping nothing about the shopper", async () => {
+    const { POST } = await import("@/app/api/storefront/events/route");
+    const { NextRequest } = await import("next/server");
+    const { rankForBrand } = await import("@/lib/merch/load");
+    const post = (body: unknown) =>
+      POST(
+        new NextRequest("http://localhost/api/storefront/events", {
+          method: "POST",
+          body: JSON.stringify(body),
+          headers: { "content-type": "text/plain", "x-vercel-ip-country": "CA", "x-vercel-ip-country-region": "ON" },
+        }),
+      );
+    const batch = {
+      shop: "test-shop.myshopify.com",
+      events: [
+        { t: "impression", v: "gid://shopify/ProductVariant/600" },
+        { t: "view", v: "600" },
+        { t: "view", v: "gid://shopify/ProductVariant/601" },
+        { t: "add", v: "601", q: 2 },
+        { t: "purchase", v: "601", q: 1 },
+        { t: "view", v: "999999" }, // not ours: skipped
+      ],
+    };
+    const res = await post(batch);
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await res.json()).toEqual({ counted: 5 });
+    await post(batch);
+
+    // Two batches in the same hour add up in one row: counts only, region from the request.
+    const rows = await db.query(`select region_code, source, impressions, views, adds, purchases from engagement_buckets where brand_id = $1`, [brandId]);
+    expect(rows).toEqual([{ region_code: "CA-ON", source: "pixel", impressions: 2, views: 4, adds: 4, purchases: 2 }]);
+    const on = (await rankForBrand(brandId, { regionCode: "CA-ON" })).ranking;
+    expect(on.items.find((i) => i.item.title === "Pique Polo")!.engagement).toMatchObject({ views: 4, adds: 4, purchases: 2, judged: false });
+
+    expect((await post({ shop: "nobody.myshopify.com", events: [] })).status).toBe(404);
+    expect((await post({ shop: "test-shop.myshopify.com", events: [{ t: "hover", v: "1" }] })).status).toBe(400);
+  });
+
   it("places, moves and receives a purchase order, keeping the supplier's record", async () => {
     const { advancePurchaseOrder, createPurchaseOrder, moveExpectedDate, purchaseOrders, supplierActivity, supplierList, upsertSupplier } =
       await import("@/lib/suppliers/queries");

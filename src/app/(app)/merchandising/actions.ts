@@ -5,6 +5,7 @@ import { audit } from "@/lib/audit";
 import { requireSession } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import { loadMerchPolicy, saveMerchPolicy } from "@/lib/merch/load";
+import { RULE_IDS, type RuleId } from "@/lib/merch/rules";
 import type { MerchPolicy, OverrideAction } from "@/lib/merch/types";
 
 const ACTIONS: OverrideAction[] = ["pin", "push", "bury", "hide"];
@@ -79,6 +80,10 @@ export async function saveRules(formData: FormData) {
     minSizeShare: bounded(formData, "minSizeSharePct", 0, 100, current.minSizeShare * 100) / 100,
     minUnits: Math.round(bounded(formData, "minUnits", 0, 1000, current.minUnits)),
     showBadges: formData.get("showBadges") === "on",
+    minViews: Math.round(bounded(formData, "minViews", 5, 10_000, current.minViews)),
+    engagementWeight: bounded(formData, "engagementWeightPct", 0, 100, current.engagementWeight * 100) / 100,
+    // The form lists every rule with a switch; one that isn't ticked is off.
+    rules: Object.fromEntries(RULE_IDS.map((id) => [id, formData.get(`rule_${id}`) === "on"])) as Record<RuleId, boolean>,
   };
   await saveMerchPolicy(session.brandId, policy);
   await audit({ brandId: session.brandId, actor: session.userId, action: "merch.rules.updated", details: { policy } });

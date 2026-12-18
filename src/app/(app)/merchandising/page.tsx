@@ -6,9 +6,11 @@ import { requireSession } from "@/lib/auth";
 import { queryOne } from "@/lib/db";
 import { env } from "@/lib/env";
 import { fmt1, fmtInt, fmtMoney } from "@/lib/format";
-import { ensureRegions, loadCategories, rankForBrand, recentSales } from "@/lib/merch/load";
+import { pct, SIGNAL_TEXT } from "@/lib/merch/engagement";
+import { engagementSources, ensureRegions, loadCategories, rankForBrand, recentSales } from "@/lib/merch/load";
 import { ago, railFrom } from "@/lib/merch/rank";
-import type { Call, RankedItem } from "@/lib/merch/types";
+import { RULE_IDS, RULES, type RuleId } from "@/lib/merch/rules";
+import type { Call, MerchPolicy, RankedItem } from "@/lib/merch/types";
 import { clearOverride, saveRules, setOverride } from "./actions";
 
 const PAGE_SIZE = 100;
@@ -31,10 +33,11 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
 
   const regions0 = await ensureRegions(session.brandId);
   if (regionCode && !regions0.some((r) => r.code === regionCode)) regionCode = null;
-  const [{ ranking, regions, policy }, categories, shop] = await Promise.all([
+  const [{ ranking, regions, policy }, categories, shop, sources] = await Promise.all([
     rankForBrand(session.brandId, { regionCode, category }),
     loadCategories(session.brandId),
     queryOne<{ shop_domain: string }>(`select shop_domain from shops where brand_id = $1 and uninstalled_at is null limit 1`, [session.brandId]),
+    engagementSources(session.brandId),
   ]);
   const region = ranking.region;
   const sales = await recentSales(session.brandId, region, regions, 14);
@@ -49,6 +52,17 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
     units24h += r.regionalUnits24h;
   }
   const overrides = ranking.items.filter((r) => r.override).length;
+  const byRule = Object.fromEntries(RULE_IDS.map((id) => [id, 0])) as Record<RuleId, number>;
+  for (const r of ranking.items) for (const id of r.rules) byRule[id] += 1;
+  const setByRule = ranking.items.filter((r) => r.rule && !r.override).length;
+  const funnel = { impressions: 0, views: 0, adds: 0, purchases: 0 };
+  for (const r of ranking.items) {
+    if (!r.engagement) continue;
+    funnel.impressions += r.engagement.impressions;
+    funnel.views += r.engagement.views;
+    funnel.adds += r.engagement.adds;
+    funnel.purchases += r.engagement.purchases;
+  }
   const lastSale = sales[0];
 
   const href = (next: Partial<Search>) => {
@@ -112,9 +126,11 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
         <CallTile call="clear" count={counts.clear} total={ranking.items.length} />
         <CallTile call="pull" count={counts.pull} total={ranking.items.length} />
         <div className="tile">
-          <div className="label">Set by hand</div>
-          <div className="value">{fmtInt(overrides)}</div>
-          <div className="delta">Pins, pushes, burials and hides {region ? `in ${region.name}` : "everywhere"}</div>
+          <div className="label">Placed by rules</div>
+          <div className="value">{fmtInt(setByRule)}</div>
+          <div className="delta">
+            {fmtInt(overrides)} set by hand {region ? `in ${region.name}` : "everywhere"}; the rest rank on their selling
+          </div>
         </div>
       </div>
 
@@ -156,6 +172,98 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
         )}
       </section>
 
+      <section className="section">
+        <div className="section-head">
+          <div>
+            <h2 className="title">Rules</h2>
+            <p className="subtitle">
+              What sets each style&apos;s place {region ? `in ${region.name}` : "everywhere"}, first rule first. Your own pins, pushes,
+              burials and hides beat every rule.
+            </p>
+          </div>
+          <span className="label">{sources.length ? `Engagement from ${sources.map(sourceName).join(", ")}` : "No engagement data yet"}</span>
+        </div>
+        {funnel.views > 0 && (
+          <div className="panel funnel" aria-label="Online engagement, 7 days">
+            <div>
+              <span className="label">Seen in collections</span>
+              <strong>{fmtInt(funnel.impressions)}</strong>
+            </div>
+            <div>
+              <span className="label">Product views</span>
+              <strong>{fmtInt(funnel.views)}</strong>
+              <span className="muted">{pct(funnel.impressions ? funnel.views / funnel.impressions : null)} of those seen</span>
+            </div>
+            <div>
+              <span className="label">Added to cart</span>
+              <strong>{fmtInt(funnel.adds)}</strong>
+              <span className="muted">{pct(funnel.views ? funnel.adds / funnel.views : null)} of views</span>
+            </div>
+            <div>
+              <span className="label">Bought online</span>
+              <strong>{fmtInt(funnel.purchases)}</strong>
+              <span className="muted">{pct(funnel.adds ? funnel.purchases / funnel.adds : null)} of adds</span>
+            </div>
+            <span className="label funnel-note">Online, last 7 days{region ? `, ${region.name}` : ""}</span>
+          </div>
+        )}
+        <form action={saveRules} className="panel table-wrap rules-table">
+          <table className="middle">
+            <thead>
+              <tr>
+                <th>On</th>
+                <th>When</th>
+                <th>Then</th>
+                <th className="right">Styles now</th>
+                <th>Settings</th>
+              </tr>
+            </thead>
+            <tbody>
+              {RULE_IDS.map((id) => (
+                <tr key={id} className={policy.rules[id] ? "" : "rule-off"}>
+                  <td>
+                    <input type="checkbox" name={`rule_${id}`} defaultChecked={policy.rules[id]} aria-label={`${RULES[id].name} on`} />
+                  </td>
+                  <td>
+                    <div className="rule-name">
+                      <span className={`dot ${RULE_DOT[RULES[id].effect]}`} />
+                      {RULES[id].name}
+                    </div>
+                    <div className="muted small-text">{RULES[id].when}</div>
+                  </td>
+                  <td className="rule-then">{RULES[id].then.replace("every Nth", `every ${ordinal(policy.clearEvery || 6)}`)}</td>
+                  <td className="right">{RULES[id].engagement && !sources.length ? <span className="muted">Needs data</span> : fmtInt(byRule[id])}</td>
+                  <td>
+                    <RuleSettings id={id} policy={policy} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="rules-foot">
+            <label className="field inline">
+              <span className="label">Sales lose half their weight after (h)</span>
+              <input type="number" name="halfLifeHours" defaultValue={policy.halfLifeHours} min={6} max={336} />
+            </label>
+            <label className="field inline">
+              <span className="label">Views before rates count</span>
+              <input type="number" name="minViews" defaultValue={policy.minViews} min={5} max={10000} />
+            </label>
+            <label className="field inline">
+              <span className="label">Weight of adds to cart (%)</span>
+              <input type="number" name="engagementWeightPct" defaultValue={Math.round(policy.engagementWeight * 100)} min={0} max={100} />
+            </label>
+            <label className="check">
+              <input type="checkbox" name="showBadges" defaultChecked={policy.showBadges} /> Shoppers see badges such as &ldquo;Just sold in
+              Ontario&rdquo;
+            </label>
+            <button className="btn small" type="submit" disabled={session.role === "member"}>
+              Save rules
+            </button>
+          </div>
+        </form>
+      </section>
+
       <div className="merch-row section">
           <section>
             <div className="section-head">
@@ -189,56 +297,6 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
         <div className="merch-side">
 
           <section className="section">
-            <details className="panel rules" open={false}>
-              <summary>
-                <span className="title">Rules</span>
-                <span className="label">How the order is set</span>
-              </summary>
-              <form action={saveRules} className="rules-form">
-                <label className="field">
-                  <span className="label">A sale lifts a style for (hours)</span>
-                  <input type="number" name="justSoldHours" defaultValue={policy.justSoldHours} min={1} max={168} />
-                </label>
-                <label className="field">
-                  <span className="label">Top places for the latest sales</span>
-                  <input type="number" name="justSoldSlots" defaultValue={policy.justSoldSlots} min={0} max={12} />
-                </label>
-                <label className="field">
-                  <span className="label">Sales lose half their weight after (hours)</span>
-                  <input type="number" name="halfLifeHours" defaultValue={policy.halfLifeHours} min={6} max={336} />
-                </label>
-                <label className="field">
-                  <span className="label">Push the hottest (%)</span>
-                  <input type="number" name="pushSharePct" defaultValue={Math.round(policy.pushShare * 100)} min={0} max={100} />
-                </label>
-                <label className="field">
-                  <span className="label">Clear when cover is over (weeks)</span>
-                  <input type="number" name="clearCoverWeeks" defaultValue={policy.clearCoverWeeks} min={1} max={104} />
-                </label>
-                <label className="field">
-                  <span className="label">Give clearing styles every Nth place (0 = off)</span>
-                  <input type="number" name="clearEvery" defaultValue={policy.clearEvery} min={0} max={50} />
-                </label>
-                <label className="field">
-                  <span className="label">Hold back below this share of sizes (%)</span>
-                  <input type="number" name="minSizeSharePct" defaultValue={Math.round(policy.minSizeShare * 100)} min={0} max={100} />
-                </label>
-                <label className="field">
-                  <span className="label">Hold back below this many units online</span>
-                  <input type="number" name="minUnits" defaultValue={policy.minUnits} min={0} max={1000} />
-                </label>
-                <label className="check">
-                  <input type="checkbox" name="showBadges" defaultChecked={policy.showBadges} /> Show shoppers badges such as
-                  &ldquo;Just sold in Ontario&rdquo;
-                </label>
-                <button className="btn small" type="submit" disabled={session.role === "member"}>
-                  Save rules
-                </button>
-              </form>
-            </details>
-          </section>
-
-          <section className="section">
             <div className="panel install">
               <span className="title">On your Shopify site</span>
               <p className="muted">
@@ -249,7 +307,11 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
                 {endpoint}?shop={shop?.shop_domain ?? "your-store.myshopify.com"}
                 {region ? `&region=${region.code}` : ""}
               </code>
-              {!shop && <p className="label">Connect Shopify in Settings to switch it on.</p>}
+              <p className="muted">
+                The <strong>Operator pixel</strong> counts collection views, product views, adds to cart and purchases for each
+                style, by region, for shoppers who allow analytics. It turns on when you connect Shopify.
+              </p>
+              {!shop && <p className="label">Connect Shopify in Settings to switch them on.</p>}
             </div>
           </section>
         </div>
@@ -270,11 +332,12 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
                   <th className="right">#</th>
                   <th>Style</th>
                   <th>Call</th>
-                  <th className="right" title={`Units sold ${region ? `in ${region.name}` : "everywhere"} in the last 24 hours`}>
-                    {region ? "Here" : "All"} 24 h
+                  <th className="right" title={`Units sold ${region ? `in ${region.name}` : "everywhere"}, last 24 hours and 7 days`}>
+                    Sold 24 h · 7 d
                   </th>
-                  <th className="right">{region ? "Here" : "All"} 7 d</th>
-                  {region && <th className="right">All 7 d</th>}
+                  <th className="right" title="Product views in 7 days; the share added to cart and bought">
+                    Online 7 d
+                  </th>
                   <th className="right">Sizes online</th>
                   <th className="right">Cover</th>
                   <th>Why, and your call</th>
@@ -282,7 +345,7 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <Row key={r.item.key} r={r} regionCode={region?.code ?? null} regional={!!region} />
+                  <Row key={r.item.key} r={r} regionCode={region?.code ?? null} regional={!!region} minViews={policy.minViews} />
                 ))}
               </tbody>
             </table>
@@ -319,6 +382,50 @@ function ordinal(n: number) {
   return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
 }
 
+const RULE_DOT = { pull: "bad", top: "good", bury: "bad", push: "good", clear: "warn", email: "warn" } as const;
+const RULE_TAG = { pull: "bad", top: "good", bury: "bad", push: "good", clear: "warn", email: "warn" } as const;
+
+function sourceName(source: string) {
+  return source === "pixel" ? "the Operator pixel" : source === "ga4" ? "Google Analytics" : "an import";
+}
+
+/** The settings each rule has, inline in its row. */
+function RuleSettings({ id, policy }: { id: RuleId; policy: MerchPolicy }) {
+  const n = (name: string, value: number, min: number, max: number, label: string) => (
+    <label className="field inline">
+      <span className="label">{label}</span>
+      <input type="number" name={name} defaultValue={value} min={min} max={max} />
+    </label>
+  );
+  switch (id) {
+    case "stock_guard":
+      return (
+        <div className="rule-settings">
+          {n("minSizeSharePct", Math.round(policy.minSizeShare * 100), 0, 100, "Min sizes %")}
+          {n("minUnits", policy.minUnits, 0, 1000, "Min units")}
+        </div>
+      );
+    case "just_sold":
+      return (
+        <div className="rule-settings">
+          {n("justSoldSlots", policy.justSoldSlots, 0, 12, "Top places")}
+          {n("justSoldHours", policy.justSoldHours, 1, 168, "For hours")}
+        </div>
+      );
+    case "selling":
+      return <div className="rule-settings">{n("pushSharePct", Math.round(policy.pushShare * 100), 0, 100, "Hottest %")}</div>;
+    case "clearing":
+      return (
+        <div className="rule-settings">
+          {n("clearCoverWeeks", policy.clearCoverWeeks, 1, 104, "Cover over (wk)")}
+          {n("clearEvery", policy.clearEvery, 0, 50, "Every Nth place")}
+        </div>
+      );
+    default:
+      return <span className="muted small-text">Compared with the other styles here</span>;
+  }
+}
+
 function CallTile({ call, count, total }: { call: Call; count: number; total: number }) {
   const c = CALLS[call];
   return (
@@ -333,7 +440,8 @@ function CallTile({ call, count, total }: { call: Call; count: number; total: nu
   );
 }
 
-function Row({ r, regionCode, regional }: { r: RankedItem; regionCode: string | null; regional: boolean }) {
+function Row({ r, regionCode, regional, minViews }: { r: RankedItem; regionCode: string | null; regional: boolean; minViews: number }) {
+  const e = r.engagement;
   const c = CALLS[r.call];
   const o = r.override;
   const scopeLabel = o ? (o.regionCode ? "here" : "everywhere") : "";
@@ -355,16 +463,41 @@ function Row({ r, regionCode, regional }: { r: RankedItem; regionCode: string | 
       <td title={c.tip} className="call-cell">
         <span className={`dot ${c.dot}`} />
         {c.label}
-        {r.block === "just_sold" && <span className="tag good">Just sold</span>}
-        {o && (
+        {o ? (
           <span className="tag">
             {OVERRIDE_TEXT[o.action]} {scopeLabel}
           </span>
+        ) : (
+          r.rules.map((id) => (
+            <span key={id} className={`tag ${RULE_TAG[RULES[id].effect]}`} title={RULES[id].then}>
+              {RULES[id].name}
+            </span>
+          ))
+        )}
+        {r.signals
+          .filter((sig) => !r.rules.includes(sig as RuleId))
+          .map((sig) => (
+            <span key={sig} className="tag quiet" title={SIGNAL_TEXT[sig].tip}>
+              {SIGNAL_TEXT[sig].label}
+            </span>
+          ))}
+      </td>
+      <td className="right">
+        {fmtInt(r.regionalUnits24h)} · {fmtInt(r.regionalUnits7d)}
+        {regional && <div className="muted small-text">{fmtInt(r.nationalUnits7d)} everywhere</div>}
+      </td>
+      <td className="right online">
+        {e ? (
+          <>
+            {fmtInt(e.views)} views
+            <div className="muted small-text">
+              {e.views >= minViews ? `${pct(e.addRate)} add · ${pct(e.buyRate)} buy` : "Too few to judge"}
+            </div>
+          </>
+        ) : (
+          <span className="muted">–</span>
         )}
       </td>
-      <td className="right">{fmtInt(r.regionalUnits24h)}</td>
-      <td className="right">{fmtInt(r.regionalUnits7d)}</td>
-      {regional && <td className="right muted">{fmtInt(r.nationalUnits7d)}</td>}
       <td className={`right ${r.call === "pull" ? "bad-text" : ""}`}>
         {r.item.sizesOnline}/{r.item.sizesTotal}
         <div className="muted small-text">{fmtInt(r.item.unitsOnline)} units</div>

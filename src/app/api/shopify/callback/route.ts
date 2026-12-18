@@ -6,6 +6,7 @@ import { isValidShopDomain } from "@/lib/shopify/config";
 import { exchangeCodeForToken, verifyCallbackHmac } from "@/lib/shopify/oauth";
 import { saveTokens } from "@/lib/shopify/tokens";
 import { registerWebhooks } from "@/lib/shopify/webhooks";
+import { ensureWebPixel } from "@/lib/shopify/pixel";
 
 /** Shopify redirects here after the merchant approves the install. */
 export async function GET(request: NextRequest) {
@@ -36,6 +37,8 @@ export async function GET(request: NextRequest) {
 
   const record = { id: shopRow.id, brandId: shopRow.brand_id, domain: shop };
   await registerWebhooks(record);
+  // Engagement counts are a bonus: a shop that hasn't granted the pixel scopes still installs.
+  await ensureWebPixel(record).catch((e) => console.warn(`Operator pixel not turned on for ${shop}:`, e instanceof Error ? e.message : e));
   await enqueueJob("shopify.sync", { shopId: shopRow.id, full: true }, { brandId: shopRow.brand_id });
   await audit({ brandId: shopRow.brand_id, actor: "shopify", action: "shopify.installed", subject: shop, details: { scope: tokens.scope } });
   return NextResponse.redirect(new URL("/settings?connected=1", request.url));
