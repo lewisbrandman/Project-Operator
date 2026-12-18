@@ -239,6 +239,41 @@ describe.skipIf(!url)("database flow", () => {
     expect(missing.status).toBe(404);
   });
 
+  it("places, moves and receives a purchase order, keeping the supplier's record", async () => {
+    const { advancePurchaseOrder, createPurchaseOrder, moveExpectedDate, purchaseOrders, supplierActivity, supplierList, upsertSupplier } =
+      await import("@/lib/suppliers/queries");
+    const supplierId = await upsertSupplier(brandId, userId, null, { name: "Test Mill", lead_time_days: 60 });
+    const product = await db.queryOne<{ id: string }>(`select id from products where brand_id = $1 and title = 'Crew Tee'`, [brandId]);
+    const po = await createPurchaseOrder(brandId, userId, {
+      supplierId,
+      productId: product!.id,
+      color: "Navy",
+      units: 90,
+      unitCost: 12,
+      expectedAt: "2027-03-01",
+      status: "placed",
+    });
+    expect(po.number).toMatch(/^PO-\d{2}-0001$/);
+    // The tee sold evenly across S, M and L, so the order splits evenly.
+    const lines = await db.query<{ quantity: number }>(`select quantity from purchase_order_lines where po_id = $1`, [po.id]);
+    expect(lines.map((l) => l.quantity)).toEqual([30, 30, 30]);
+    expect((await db.queryOne<{ supplier_id: string }>(`select supplier_id from products where id = $1`, [product!.id]))!.supplier_id).toBe(supplierId);
+
+    await moveExpectedDate(brandId, userId, po.id, "2027-03-15", "Fabric late");
+    for (const expected of ["in_production", "shipped", "received"]) {
+      expect(await advancePurchaseOrder(brandId, userId, po.id)).toBe(expected);
+    }
+    await expect(advancePurchaseOrder(brandId, userId, po.id)).rejects.toThrow(/received/);
+
+    const [row] = await purchaseOrders(brandId, { supplierId });
+    expect(row).toMatchObject({ status: "received", units: 90, receivedUnits: 90, value: 1080 });
+    const [supplier] = await supplierList(brandId, { id: supplierId });
+    expect(supplier).toMatchObject({ openPos: 0, receivedPos: 1, onTimePos: 1, styles: 1 });
+    const activity = await supplierActivity(brandId, supplierId);
+    expect(activity.map((a) => a.action)).toEqual(["po.received", "po.shipped", "po.in_production", "po.expected.moved", "po.placed", "supplier.created"]);
+    expect(activity.find((a) => a.action === "po.expected.moved")!.details).toMatchObject({ from: "2027-03-01", to: "2027-03-15", reason: "Fabric late" });
+  });
+
   it("retries a failing job with backoff and gives up after its attempts", async () => {
     const { enqueueJob, runJobs } = await import("@/lib/jobs");
     const id = await enqueueJob("test.fail", {}, { maxAttempts: 2 });

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { LocalTime } from "@/components/LocalTime";
 import { ProductArt } from "@/components/ProductArt";
 import { requireSession } from "@/lib/auth";
 import { queryOne } from "@/lib/db";
@@ -74,7 +75,7 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
           </p>
         </div>
         <span className="label live">
-          <span className="pulse" /> Live · updated {now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+          <span className="pulse" /> Live · updated <LocalTime iso={now.toISOString()} />
         </span>
       </div>
 

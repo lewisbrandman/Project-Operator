@@ -2,7 +2,7 @@
 
 The operating platform for fashion brands on Shopify. One website where the people who run the business plan, allocate and merchandise. Shopify stays the record of transactions.
 
-This first cut builds the foundation and the **allocation** module, the first module in the [product plan](https://claude.ai/artifact/LPkrg92WZ3JaRc8szDvTt9):
+It has five tabs so far: Trading, Allocation, Merchandising, Suppliers and Finance. The [product plan](https://claude.ai/artifact/LPkrg92WZ3JaRc8szDvTt9) describes where it goes next.
 
 - **Shopify connection.** OAuth install with expiring offline tokens, encrypted at rest. A bulk sync of locations, products, variants, stock in four states, and a year of online and POS orders. Webhooks for uninstall, bulk completion and stock changes, plus a nightly catch-up sync.
 - **Trading view.** Last week's net sales by channel, category cover and sell-through, and best sellers with cover status.
@@ -10,6 +10,27 @@ This first cut builds the foundation and the **allocation** module, the first mo
 - **First allocation of new drops.** Units per option by store grade, split across sizes by the size curve. A share of the drop is held back for replenishment and the web.
 - **Review queue.** Every line shows why it's there. Exceptions come first, quantities can be edited with a reason, and you approve the whole run at once.
 - **Action writer.** Approved runs become one Shopify transfer per warehouse and store, created ready to ship. Every write goes through one table, keyed for idempotency and audited.
+- **Merchandising: what sells, rises.** Each region gets its own order of styles. A sale in a region puts that style at the top there within 30 seconds, because `orders/create` webhooks are written straight away and tagged with the store's province or state. Below the latest sales, styles rank on how fast they sell in the region and everywhere. Sales lose half their weight every 48 hours, and new styles get a lift. Each style gets a call:
+  - **Push:** the hottest 20%.
+  - **Clear:** slow, with too much stock. These get every 6th place.
+  - **Pull:** too few sizes or units online. These are held back.
+  - **Hold:** everything else.
+
+  Merchandisers can pin, push, bury or hide a style in one region or everywhere. The page shows what each region's shoppers see, the ranking with its reasons, and the latest sales. It refreshes every 30 seconds.
+- **On the site.** `GET /api/storefront/rail?shop=…` returns the shopper's regional order: handles, variant ids and badges such as "Just sold in Ontario", never sales figures. The region comes from the host's geo headers (Vercel or Cloudflare), or from the market country. The theme app extension in `extensions/operator-storefront` adds an **Operator rail** block that draws the cards from the store's own product data, in the shopper's currency. To preview another region, add `?operator_region=CA-ON` to any store page.
+- **Suppliers.** Each supplier record holds:
+  - terms: lead time, deposit, balance days, currency, minimum order;
+  - delivery record: share of orders on time and actual lead time;
+  - open purchase orders;
+  - how their styles are selling.
+
+  A purchase order moves from placed to in production, shipped and received. Moved due dates are kept in the supplier's activity. A new order is split across sizes by the last 26 weeks of sales.
+- **Finance.** Covers:
+  - net sales, gross margin and discount by channel, for 4, 13 or 26 weeks;
+  - weekly sales and margin charts;
+  - stock at cost and retail, and stock turn;
+  - open-to-buy by category, from the run rate and the stock you want to end with;
+  - cash going out to suppliers month by month, from their deposit and balance terms.
 
 ## Run it locally
 
@@ -42,6 +63,8 @@ npm run user:create -- --email you@brand.com --name "Your Name" --brand "Brand n
 5. Put the client ID and secret in `SHOPIFY_API_KEY` and `SHOPIFY_API_SECRET`.
 6. Sign in to Operator as an owner, open **Settings**, enter `store.myshopify.com` and choose **Connect Shopify**.
 
+For online sales to count in their region, set `SHOPIFY_READ_SHIPPING_REGION=true`. Operator then reads only the province and country of the shipping address. This needs Shopify's level 2 protected customer data access, which covers addresses. With it off, which is the default, store sales count in their region and online sales count everywhere.
+
 The first sync starts straight away. Check each location's kind (store or warehouse) in Settings: Operator guesses kinds from location names.
 
 Shopify needs a public HTTPS URL for OAuth and webhooks, so for local testing use a tunnel such as Cloudflare Tunnel or ngrok.
@@ -71,9 +94,13 @@ src/lib/allocation/       pure planning engine (grading, size curves, demand, re
 src/lib/shopify/          OAuth, token refresh, GraphQL client, bulk queries, ingest, webhooks, transfers
 src/lib/writer/           the action writer: the only code that changes Shopify
 src/lib/trading/          trading view queries
+src/lib/merch/            regional ranking engine (rank.ts), regions, loaders, storefront payload
+src/lib/suppliers/        supplier and purchase-order rules (logic.ts) and queries
+src/lib/finance/          open-to-buy (otb.ts) and finance queries
+extensions/               Shopify theme app extension: the Operator rail block
 src/lib/jobs.ts           Postgres job queue (skip-locked, retries with backoff)
-src/app/(app)/            signed-in pages: trading, allocation, settings
-src/app/api/              Shopify install and callback, webhooks, cron endpoints
+src/app/(app)/            signed-in pages: trading, allocation, merchandising, suppliers, finance, settings
+src/app/api/              Shopify install and callback, webhooks, cron endpoints, storefront rail
 scripts/                  migrate, seed demo, create user, local job worker
 ```
 
@@ -84,7 +111,11 @@ scripts/                  migrate, seed demo, create user, local job worker
 - Weeks run Monday to Sunday in UTC. The brand's own time zone isn't applied yet.
 - Stock-out correction needs about four weeks of nightly snapshots after the first sync. Until then, every week counts as in stock, and the review page says so.
 - Allocation is a transparent greedy planner in TypeScript, not the OR-Tools optimiser in the plan. It is easier to explain line by line. Swap it in later if rationing gets harder.
-- Orders arrive in the nightly incremental sync, not by webhook. That is enough for weekly allocation.
+- Orders arrive by `orders/create` webhook as they happen, then the nightly sync overwrites them with the full record, including refunds and edits.
+- Shopify sorts a collection the same way for everyone. So the regional order reaches shoppers through the Operator rail block, not the collection grid. Writing the overall order back to collections, and sending labels to ads and email, are next.
+- The storefront endpoint is public and cached for 30 seconds per region. It has no rate limit yet.
+- Suppliers and purchase orders live in Operator. They aren't synced to or from another system yet. Payments are scheduled from the terms, but Operator doesn't record whether they were paid.
+- Margin uses each product's current unit cost in Shopify, not the cost when it sold.
 - Brand isolation is enforced in code (every query is scoped by `brand_id`). Postgres row-level security is still to come.
 - Transfers are split at 250 lines. Shopify documents no limit; this keeps transfers easy to pick.
-- Not built yet: push-and-pull merchandising and marketing, NuORDER, in-season buying, Ask Operator.
+- Not built yet: ad and email labels, NuORDER, in-season buying, Ask Operator.

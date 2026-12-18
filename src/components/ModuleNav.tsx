@@ -7,6 +7,8 @@ const MODULES = [
   { href: "/trading", label: "Trading" },
   { href: "/allocation", label: "Allocation" },
   { href: "/merchandising", label: "Merchandising" },
+  { href: "/suppliers", label: "Suppliers" },
+  { href: "/finance", label: "Finance" },
 ];
 
 export function ModuleNav() {

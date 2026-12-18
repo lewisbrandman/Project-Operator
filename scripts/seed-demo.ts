@@ -205,14 +205,17 @@ async function main() {
   const options = [...new Set(sellable.map((v) => `${v.productId}|${v.colour}`))];
   const favourites = new Map(regionsInPlay.map((r) => [r, new Set([pick(options), pick(options)])]));
   const liveStart = Math.min(thisMonday.getTime(), now.getTime() - 72 * 3600000);
-  const pickVariant = (region: string | null) => {
+  // New drops are online only until they are allocated to stores.
+  const inStores = sellable.filter((v) => !v.isNew);
+  const pickVariant = (region: string | null, store: boolean) => {
     const favs = region ? favourites.get(region) : undefined;
+    const pool = store ? inStores : sellable;
     for (let tries = 0; tries < 40; tries++) {
-      const v = pick(sellable);
+      const v = pick(pool);
       const weight = v.popularity * v.share * 5 * (favs?.has(`${v.productId}|${v.colour}`) ? 4 : 1) * (v.isNew ? 1.6 : 1);
       if (rand() < weight / 8) return v;
     }
-    return pick(sellable);
+    return pick(pool);
   };
   let liveUnits = 0;
   for (let t = liveStart; t < now.getTime(); t += 3600000) {
@@ -228,11 +231,27 @@ async function main() {
         const at = new Date(t + Math.floor(rand() * 3600000));
         if (at > now) continue;
         const region = c.locationId ? c.region : onlineRegion();
-        const v = pickVariant(region);
+        const v = pickVariant(region, !!c.locationId);
         const id = crypto.randomUUID();
         orders.push({ id, channel: c.locationId ? "pos" : "online", location_id: c.locationId, created_at: at.toISOString(), region_code: region });
         lines.push({ order_id: id, variant_id: v.id, quantity: 1, net_quantity: 1, net_amount: v.price });
         liveUnits += 1;
+      }
+    }
+  }
+
+  // Wholesale: three specialty accounts each reorder every third week, in turn, at half of retail.
+  const core = variants.filter((v) => !v.isNew);
+  for (const [a, account] of ["Northbound Outfitters (demo)", "Coastline Menswear (demo)", "Lakeshore Supply (demo)"].entries()) {
+    for (let w = WEEKS - a; w >= 1; w -= 3) {
+      const id = crypto.randomUUID();
+      const at = new Date(weekStart(w).getTime() + (1 + Math.floor(rand() * 4)) * 86400000 + 15 * 3600000);
+      orders.push({ id, channel: "wholesale", location_id: null, created_at: at.toISOString(), region_code: null });
+      const picked = new Set<V>();
+      while (picked.size < 10) picked.add(pick(core));
+      for (const v of picked) {
+        const qty = 4 + Math.floor(rand() * 9);
+        lines.push({ order_id: id, variant_id: v.id, quantity: qty, net_quantity: qty, net_amount: Math.round(v.price * 0.5 * qty * 100) / 100 });
       }
     }
   }
@@ -281,6 +300,8 @@ async function main() {
     [brandId],
   );
 
+  const supplierCount = await seedSuppliers(brandId, variants, now);
+
   const regions = await ensureRegions(brandId);
   // A merchandiser's call to show: the newest outerwear drop pinned everywhere.
   const pinned = await queryOne<{ id: string }>(
@@ -300,7 +321,7 @@ async function main() {
   await query(`insert into memberships (user_id, brand_id, role) values ($1, $2, 'owner') on conflict do nothing`, [user!.id, brandId]);
 
   console.log(`Seeded ${BRAND}: ${stores.length} stores, ${variants.length} SKUs, ${orders.length} orders, ${lines.length} units sold.`);
-  console.log(`${warehouseOut} SKUs are out of stock in the warehouse. ${liveUnits} units sold this week so far, across ${regions.length} regions.`);
+  console.log(`${warehouseOut} SKUs are out of stock in the warehouse. ${liveUnits} units sold this week so far, across ${regions.length} regions. ${supplierCount} suppliers.`);
   console.log(`Sign in as ${email}${process.env.DEMO_PASSWORD ? " with DEMO_PASSWORD" : ` with password: ${password}`}`);
 }
 
@@ -310,3 +331,131 @@ main()
     process.exitCode = 1;
   })
   .finally(closePool);
+
+/**
+ * Fictional suppliers, each making one category, with a year of purchase
+ * orders: most delivered on time, one mill often late, and open orders in
+ * every stage. Their history is written to the audit log as it would have
+ * happened, so each supplier page has a story to tell.
+ */
+async function seedSuppliers(
+  brandId: string,
+  variants: { id: string; productId: string; colour: string; share: number; price: number; isNew: boolean }[],
+  now: Date,
+) {
+  const SUPPLIERS = [
+    { name: "Andes Pima Knitters", country: "PE", city: "Lima", categories: ["Tees", "Polos"], lead: 105, deposit: 30, balance: 30, currency: "USD", incoterm: "FOB", moq: 300, lateness: 0.15 },
+    { name: "Douro Jersey Works", country: "PT", city: "Porto", categories: ["Sweatshirts"], lead: 75, deposit: 40, balance: 45, currency: "EUR", incoterm: "FOB", moq: 200, lateness: 0.1 },
+    { name: "Meghna Woven", country: "BD", city: "Dhaka", categories: ["Shorts"], lead: 120, deposit: 20, balance: 60, currency: "USD", incoterm: "FOB", moq: 500, lateness: 0.6 },
+    { name: "Harbourline Outerwear", country: "VN", city: "Ho Chi Minh City", categories: ["Outerwear"], lead: 140, deposit: 30, balance: 30, currency: "USD", incoterm: "FOB", moq: 250, lateness: 0.25 },
+    { name: "Bosphorus Trims", country: "TR", city: "Istanbul", categories: [], lead: 45, deposit: 50, balance: 30, currency: "EUR", incoterm: "DAP", moq: 1000, lateness: 0 },
+  ];
+  const DELAYS = ["Fabric late from the mill", "Dye lot rejected, re-dyeing", "Port congestion", "Factory holiday", "Trims arrived late"];
+  const DAY = 86400000;
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const audit: { actor: string; action: string; subject: string; details: Record<string, unknown>; at: string }[] = [];
+  const poRows: Record<string, unknown>[] = [];
+  const lineRows: Record<string, unknown>[] = [];
+  let seq = 0;
+
+  for (const s of SUPPLIERS) {
+    const sup = (await queryOne<{ id: string }>(
+      `insert into suppliers (brand_id, name, kind, status, country, city, contact_name, lead_time_days, deposit_pct, balance_days, currency, incoterm, moq_units, notes)
+       values ($1, $2, $3, $4, $5, $6, 'Production desk', $7, $8, $9, $10, $11, $12, $13) returning id`,
+      [brandId, s.name, s.categories.length ? "factory" : "trims", s.categories.length ? "active" : "onboarding", s.country, s.city, s.lead, s.deposit, s.balance, s.currency, s.incoterm, s.moq,
+        s.categories.length ? `Makes our ${s.categories.join(" and ").toLowerCase()}.` : "Labels and buttons for SS27; samples approved, first order pending."],
+    ))!.id;
+    audit.push({ actor: "system", action: "supplier.created", subject: `supplier:${sup}`, details: { name: s.name }, at: new Date(now.getTime() - 400 * DAY).toISOString() });
+    if (!s.categories.length) continue;
+    await query(`update products set supplier_id = $1 where brand_id = $2 and category = any($3)`, [sup, brandId, s.categories]);
+
+    const options = new Map<string, typeof variants>();
+    const mine = await query<{ id: string }>(`select id from products where supplier_id = $1`, [sup]);
+    const mineIds = new Set(mine.map((m) => m.id));
+    for (const v of variants.filter((x) => mineIds.has(x.productId))) {
+      const k = `${v.productId}|${v.colour}`;
+      options.set(k, [...(options.get(k) ?? []), v]);
+    }
+    const all = [...options.values()];
+    const coreOptions = all.filter((o) => !o[0]!.isNew);
+    const newOptions = all.filter((o) => o[0]!.isNew);
+
+    // Delivered orders over the last year, then one order in each open stage.
+    const plans: { expected: Date; status: string; options: typeof all }[] = [];
+    for (let weeksAgo = 50; weeksAgo >= 4; weeksAgo -= 7 + Math.floor(rand() * 4)) {
+      plans.push({ expected: new Date(now.getTime() - weeksAgo * 7 * DAY), status: "received", options: [pick(coreOptions), pick(coreOptions)] });
+    }
+    plans.push({ expected: new Date(now.getTime() + (s.lateness >= 0.5 ? -6 : 6 + Math.floor(rand() * 14)) * DAY), status: "shipped", options: [pick(coreOptions), pick(coreOptions)] });
+    plans.push({ expected: new Date(now.getTime() + (35 + Math.floor(rand() * 30)) * DAY), status: "in_production", options: [pick(coreOptions), pick(coreOptions)] });
+    plans.push({ expected: new Date(now.getTime() + (s.lead - 10) * DAY), status: "placed", options: newOptions.length ? newOptions.slice(0, 2) : [pick(coreOptions)] });
+
+    for (const plan of plans) {
+      seq += 1;
+      const id = crypto.randomUUID();
+      const number = `PO-${String(plan.expected.getUTCFullYear()).slice(-2)}-${String(seq).padStart(4, "0")}`;
+      const expected = plan.expected;
+      const placed = new Date(expected.getTime() - s.lead * DAY);
+      const exFactory = new Date(expected.getTime() - 21 * DAY);
+      const late = plan.status === "received" && rand() < s.lateness;
+      const delay = late ? 8 + Math.floor(rand() * 18) : Math.floor(rand() * 5) - 2;
+      const received = plan.status === "received" ? new Date(expected.getTime() + delay * DAY) : null;
+      const shipped = plan.status === "received" || plan.status === "shipped" ? new Date(exFactory.getTime() + (late ? delay : 0) * DAY) : null;
+      const finalExpected = late ? new Date(expected.getTime() + (delay - 2) * DAY) : expected;
+      poRows.push({
+        id, supplier_id: sup, number, status: plan.status, season: expected > now ? "SS27" : "FW26",
+        placed_at: iso(placed), ex_factory_date: iso(exFactory), expected_at: iso(plan.status === "received" ? expected : finalExpected),
+        shipped_at: shipped && shipped <= now ? iso(shipped) : null, received_at: received ? iso(received) : null,
+      });
+      for (const option of plan.options) {
+        const units = s.moq / 2 + Math.floor(rand() * s.moq);
+        const sizes = splitShares(units, option.map((v) => v.share));
+        option.forEach((v, i) => {
+          if (sizes[i]! > 0 && !lineRows.some((l) => l.po_id === id && l.variant_id === v.id)) {
+            lineRows.push({ po_id: id, variant_id: v.id, quantity: sizes[i], received_qty: plan.status === "received" ? sizes[i] : 0, unit_cost: Math.round(v.price * 0.32 * 100) / 100 });
+          }
+        });
+      }
+      const subject = `po:${id}`;
+      audit.push({ actor: "system", action: "po.placed", subject, details: { number, expectedAt: iso(expected) }, at: placed.toISOString() });
+      if (plan.status !== "placed") audit.push({ actor: "system", action: "po.in_production", subject, details: { number }, at: new Date(placed.getTime() + 14 * DAY).toISOString() });
+      if (late || (plan.status === "shipped" && finalExpected < now)) {
+        audit.push({
+          actor: "system", action: "po.expected.moved", subject,
+          details: { number, from: iso(expected), to: iso(late ? finalExpected : expected), reason: pick(DELAYS) },
+          at: new Date(exFactory.getTime() - 5 * DAY).toISOString(),
+        });
+      }
+      if (shipped && shipped <= now) audit.push({ actor: "system", action: "po.shipped", subject, details: { number }, at: shipped.toISOString() });
+      if (received) audit.push({ actor: "system", action: "po.received", subject, details: { number }, at: received.toISOString() });
+    }
+  }
+
+  await query(
+    `insert into purchase_orders (id, brand_id, supplier_id, number, status, season, placed_at, ex_factory_date, expected_at, shipped_at, received_at)
+     select r.id, $1, r.supplier_id, r.number, r.status, r.season, r.placed_at, r.ex_factory_date, r.expected_at, r.shipped_at, r.received_at
+       from jsonb_to_recordset($2::jsonb) as r(id uuid, supplier_id uuid, number text, status text, season text, placed_at date,
+            ex_factory_date date, expected_at date, shipped_at date, received_at date)`,
+    [brandId, JSON.stringify(poRows)],
+  );
+  await query(
+    `insert into purchase_order_lines (brand_id, po_id, variant_id, quantity, received_qty, unit_cost)
+     select $1, r.po_id, r.variant_id, r.quantity, r.received_qty, r.unit_cost
+       from jsonb_to_recordset($2::jsonb) as r(po_id uuid, variant_id uuid, quantity int, received_qty int, unit_cost numeric)`,
+    [brandId, JSON.stringify(lineRows)],
+  );
+  await query(
+    `insert into audit_log (brand_id, actor, action, subject, details, at)
+     select $1, r.actor, r.action, r.subject, r.details, r.at
+       from jsonb_to_recordset($2::jsonb) as r(actor text, action text, subject text, details jsonb, at timestamptz)`,
+    [brandId, JSON.stringify(audit.filter((a) => new Date(a.at) <= now))],
+  );
+  return SUPPLIERS.length;
+}
+
+function splitShares(total: number, shares: number[]) {
+  const sum = shares.reduce((a, b) => a + b, 0) || 1;
+  const parts = shares.map((s) => Math.floor((s / sum) * total));
+  let left = total - parts.reduce((a, b) => a + b, 0);
+  for (let i = 0; left > 0; i = (i + 1) % parts.length, left--) parts[i]! += 1;
+  return parts;
+}
