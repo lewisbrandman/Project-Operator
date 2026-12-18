@@ -403,6 +403,7 @@ function RuleSettings({ id, policy }: { id: RuleId; policy: MerchPolicy }) {
         <div className="rule-settings">
           {n("minSizeSharePct", Math.round(policy.minSizeShare * 100), 0, 100, "Min sizes %")}
           {n("minUnits", policy.minUnits, 0, 1000, "Min units")}
+          {n("promiseCoverWeeks", policy.promiseCoverWeeks, 0, 26, "Min weeks of cover")}
         </div>
       );
     case "just_sold":
@@ -413,7 +414,7 @@ function RuleSettings({ id, policy }: { id: RuleId; policy: MerchPolicy }) {
         </div>
       );
     case "front_door":
-      return <span className="muted small-text">Scores from the Marketing tab; regions under 40% returning customers</span>;
+      return <span className="muted small-text">Scores from Marketing, Outreach; regions under 40% returning customers</span>;
     case "selling":
       return <div className="rule-settings">{n("pushSharePct", Math.round(policy.pushShare * 100), 0, 100, "Hottest %")}</div>;
     case "clearing":

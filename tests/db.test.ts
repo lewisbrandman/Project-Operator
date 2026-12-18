@@ -394,6 +394,8 @@ describe.skipIf(!url)("database flow", () => {
     for (let i = 0; i < 60; i++) for (let d = 170 - (i % 9); d > 0; d -= 28 + (i % 5)) buy(ref(i), d, i % 3 ? "online" : "pos", i);
     for (let i = 60; i < 100; i++) buy(ref(i), 190 + (i % 10), "online", i);
     for (let i = 100; i < 120; i++) buy(ref(i), 3 + (i % 4), "pos", i);
+    // One order, at full price, about six weeks ago: due a second.
+    for (let i = 120; i < 135; i++) buy(ref(i), 40 + (i % 3), "online", 0);
     await db.query(
       `insert into orders (id, brand_id, channel, created_at, region_code, customer_ref)
        select r.id, $1, r.channel, r.at, r.region, r.ref from jsonb_to_recordset($2::jsonb) as r(id uuid, ref text, at timestamptz, channel text, region text)`,
@@ -424,14 +426,50 @@ describe.skipIf(!url)("database flow", () => {
     const doors = await frontDoors(brandId);
     expect(doors.map((d) => d.title).sort()).toEqual(expect.arrayContaining(["Crew Tee", "Pique Polo"]));
     expect(doors.every((d) => d.call === "too_few")).toBe(true);
+    // The audit: deciles share out every customer's sales, and new plus returning are everyone who bought.
+    const { auditPeriods, auditSpan, newVsExisting, revenueByCohort, secondOrderCurve, valueByDecile } = await import("@/lib/marketing/audit");
+    const span = await auditSpan(brandId);
+    const periods = auditPeriods(new Date(), span.first)!;
+    expect(periods.weeks).toBeGreaterThanOrEqual(13);
+    const deciles = await valueByDecile(brandId, periods.current);
+    expect(deciles.deciles.reduce((sum, d) => sum + d.share, 0)).toBeCloseTo(1, 6);
+    expect(deciles.deciles[0]!.avgSpend).toBeGreaterThanOrEqual(deciles.deciles[deciles.deciles.length - 1]!.avgSpend);
+    const split = await newVsExisting(brandId, periods);
+    expect(split.current.new.customers + split.current.existing.customers).toBe(deciles.customers);
+    expect(split.current.unidentified).toBeCloseTo(deciles.unidentified, 2);
+    const curve = (await secondOrderCurve(brandId, new Date()))!;
+    expect(curve.horizon).toBe(90);
+    expect(curve.points[0]).toEqual({ day: 0, share: 0 });
+    expect(curve.points[curve.points.length - 1]!.share).toBeCloseTo(curve.share, 6);
+    const layers = (await revenueByCohort(brandId, new Date(), span.first))!;
+    expect(layers.bands[layers.bands.length - 1]).toBe("No customer record");
+    expect(layers.months.every((m) => m.values.length === layers.bands.length)).toBe(true);
+
     const lists = await listSummaries(brandId);
     for (const l of lists) expect(l.sending + l.held).toBe(l.total);
     const due = await listMembers(brandId, "second_order");
     expect(due.every((m) => m.ref.startsWith("gid://shopify/Customer/"))).toBe(true);
-    const csv = listCsv(due).trim().split("\n");
-    expect(csv[0]).toBe("shopify_customer_id,group,predicted_value_52w,chance_still_buying");
+    expect(due.length).toBeGreaterThanOrEqual(15);
+    const csv = listCsv("second_order", due).trim().split("\n");
+    expect(csv[0]).toBe("shopify_customer_id,group,message,first_style,size,pick_1,pick_2,pick_3,discount,predicted_value_52w,chance_still_buying");
     expect(csv.length).toBe(due.length + 1);
-    if (due.length) expect(csv[1]).toMatch(/^91000\d\d,(send|hold_back),\d+\.\d\d,0\.\d{3}$/);
+    // First message, their first style and size, picks from other families, and no discount since they paid full price.
+    const row = csv.find((l) => l.startsWith("9100120,"))!.split(",");
+    expect(row).toHaveLength(11);
+    expect(row.slice(1, 3)).toEqual([row[1] === "hold_back" ? "hold_back" : "send", "1"]);
+    expect(row[3]).toBeTruthy();
+    expect(row[8]).toBe("none");
+    const picks = row.slice(5, 8).filter(Boolean);
+    expect(picks.length).toBeGreaterThan(0);
+    const firstHandle = (await db.queryOne<{ handle: string }>(`select p.handle from products p where lower(btrim(p.title)) = lower($1) and p.brand_id = $2 limit 1`, [row[3], brandId]))?.handle;
+    expect(picks).not.toContain(firstHandle);
+
+    // Regulars who always paid full price are protected from discounts, but for a held-back tenth.
+    const protectedOnes = await listMembers(brandId, "protect_full_price");
+    expect(protectedOnes.length).toBeGreaterThanOrEqual(50);
+    const protectCsv = listCsv("protect_full_price", protectedOnes).trim().split("\n");
+    expect(protectCsv[0]).toBe("shopify_customer_id,group,orders,full_price_share,predicted_value_52w,chance_still_buying");
+    expect(protectCsv[1]).toMatch(/^91000\d\d,(protect|hold_back),\d+,1\.00,\d+\.\d\d,[01]\.\d{3}$/);
 
     // Shopify asks Operator to erase customer 0: the id leaves every order and score, and a later order can't bring it back.
     process.env.SHOPIFY_API_SECRET = "test-secret";

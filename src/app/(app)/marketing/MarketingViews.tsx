@@ -1,15 +1,23 @@
 import Link from "next/link";
 
-/** The two halves of marketing: customers who have ordered, and anonymous shoppers on the site. */
-export function MarketingViews({ on }: { on: "customers" | "shoppers" }) {
+const VIEWS = [
+  { id: "base", href: "/marketing", label: "Customer base" },
+  { id: "outreach", href: "/marketing/outreach", label: "Outreach" },
+  { id: "shoppers", href: "/marketing/shoppers", label: "Shoppers on the site" },
+] as const;
+
+/**
+ * Marketing's views: the audit of the customer base, outreach to customers
+ * the brand knows, and the site for shoppers it doesn't.
+ */
+export function MarketingViews({ on }: { on: (typeof VIEWS)[number]["id"] }) {
   return (
     <div className="segmented" role="tablist" aria-label="Marketing view">
-      <Link href="/marketing" className={on === "customers" ? "on" : ""}>
-        Customers
-      </Link>
-      <Link href="/marketing/shoppers" className={on === "shoppers" ? "on" : ""}>
-        Shoppers on the site
-      </Link>
+      {VIEWS.map((v) => (
+        <Link key={v.id} href={v.href} className={on === v.id ? "on" : ""}>
+          {v.label}
+        </Link>
+      ))}
     </div>
   );
 }

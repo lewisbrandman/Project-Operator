@@ -17,6 +17,11 @@ import { refreshCustomerValues } from "../src/lib/marketing/customers";
  * discount-led buyers who seldom return. The numbers are invented; the
  * styles are the demo catalog's.
  *
+ * Before the seeded half-year, it adds two and a half years of earlier
+ * orders (copies of the seeded baskets, fewer as the brand was smaller, with
+ * three regions reached only in the last year or so), so the customer-base audit can
+ * compare this year with last and customers have a past.
+ *
  *   npx tsx scripts/demo-customers.ts            (the demo user's brand)
  *   npx tsx scripts/demo-customers.ts --brand-id <uuid>
  */
@@ -91,6 +96,93 @@ class DueQueue {
 
 const WEEK = 7 * 86_400_000;
 
+export const HISTORY_WEEKS = 130;
+/** Regions the brand reached recently, by weeks before the seeded half-year. */
+const NEW_REGIONS = new Map([
+  ["US-TX", 44],
+  ["US-AZ", 36],
+  ["US-FL", 52],
+]);
+
+/**
+ * Earlier orders for a demo brand, cloned from the seeded baskets that hold no
+ * new-season styles. Volume grows from about half of today's toward today's,
+ * with a holiday peak each year. Marked by a "demo-history/" Shopify id so a
+ * rerun replaces them.
+ */
+async function seedHistory(brandId: string, rand: () => number) {
+  await query(`delete from orders where brand_id = $1 and shopify_id like 'demo-history/%'`, [brandId]);
+  const span = await queryOne<{ first: Date; last: Date }>(
+    `select min(created_at) as first, max(created_at) as last from orders where brand_id = $1`,
+    [brandId],
+  );
+  if (!span?.first) return { orders: 0, from: null as Date | null };
+  const templates = await query<{ id: string; channel: string; location_id: string | null; region_code: string | null }>(
+    `select o.id, o.channel, o.location_id, o.region_code from orders o
+      where o.brand_id = $1 and o.cancelled_at is null
+        and not exists (select 1 from order_lines l join variants v on v.id = l.variant_id join products p on p.id = v.product_id
+                         where l.order_id = o.id and 'new' = any(p.tags))
+        and exists (select 1 from order_lines l where l.order_id = o.id)`,
+    [brandId],
+  );
+  const byChannel = new Map<string, typeof templates>();
+  for (const t of templates) byChannel.set(t.channel, [...(byChannel.get(t.channel) ?? []), t]);
+  const seededWeeks = Math.max(1, (new Date(span.last).getTime() - new Date(span.first).getTime()) / WEEK);
+  const perWeek = new Map(
+    (
+      await query<{ channel: string; n: number }>(
+        `select channel, count(*)::int as n from orders where brand_id = $1 and cancelled_at is null group by 1`,
+        [brandId],
+      )
+    ).map((r) => [r.channel, r.n / seededWeeks]),
+  );
+
+  const start = new Date(span.first).getTime() - HISTORY_WEEKS * WEEK;
+  const made: { id: string; template: string; channel: string; location_id: string | null; region_code: string | null; created_at: string; shopify_id: string }[] = [];
+  for (let w = 0; w < HISTORY_WEEKS; w++) {
+    const weekStart = start + w * WEEK;
+    const growth = 0.5 + 0.4 * (w / HISTORY_WEEKS);
+    const weekOfYear = Math.floor((new Date(weekStart).getTime() - Date.UTC(new Date(weekStart).getUTCFullYear(), 0, 1)) / WEEK);
+    const holiday = 1 + 0.6 * Math.exp(-((weekOfYear - 48) ** 2) / 6);
+    const weeksBeforeSeeded = HISTORY_WEEKS - w;
+    for (const [channel, list] of byChannel) {
+      const n = Math.round((perWeek.get(channel) ?? 0) * growth * holiday * (0.9 + 0.2 * rand()));
+      for (let k = 0; k < n; k++) {
+        const t = list[Math.floor(rand() * list.length)]!;
+        // Before the brand reached a new region it had no store there and sold little online.
+        const opened = t.region_code ? NEW_REGIONS.get(t.region_code) : undefined;
+        if (opened !== undefined && weeksBeforeSeeded > opened && (channel !== "online" || rand() > 0.25)) continue;
+        made.push({
+          id: crypto.randomUUID(),
+          template: t.id,
+          channel,
+          location_id: t.location_id,
+          region_code: t.region_code,
+          created_at: new Date(weekStart + rand() * WEEK).toISOString(),
+          shopify_id: `demo-history/${made.length + 1}`,
+        });
+      }
+    }
+  }
+  for (let i = 0; i < made.length; i += 5000) {
+    const batch = JSON.stringify(made.slice(i, i + 5000));
+    await query(
+      `insert into orders (id, brand_id, shopify_id, channel, location_id, created_at, region_code)
+       select r.id, $1, r.shopify_id, r.channel, r.location_id, r.created_at, r.region_code
+         from jsonb_to_recordset($2::jsonb) as r(id uuid, shopify_id text, channel text, location_id uuid, created_at timestamptz, region_code text)`,
+      [brandId, batch],
+    );
+    await query(
+      `insert into order_lines (brand_id, order_id, variant_id, quantity, net_quantity, net_amount)
+       select $1, r.id, l.variant_id, l.quantity, l.net_quantity, l.net_amount
+         from jsonb_to_recordset($2::jsonb) as r(id uuid, template uuid)
+         join order_lines l on l.order_id = r.template`,
+      [brandId, batch],
+    );
+  }
+  return { orders: made.length, from: new Date(start) };
+}
+
 export async function seedDemoCustomers(brandId: string, now = new Date()) {
   const rand = rng(20261219);
   await query(`update orders set customer_ref = null where brand_id = $1`, [brandId]);
@@ -118,6 +210,8 @@ export async function seedDemoCustomers(brandId: string, now = new Date()) {
     [brandId, [...markdown]],
   );
 
+  const history = await seedHistory(brandId, rand);
+
   const orders = await query<{ id: string; channel: string; created_at: Date; region_code: string | null; families: string[]; deep: boolean }>(
     `select o.id, o.channel, o.created_at, o.region_code,
             array_agg(distinct lower(btrim(p.title))) as families,
@@ -132,7 +226,7 @@ export async function seedDemoCustomers(brandId: string, now = new Date()) {
     [brandId],
   );
 
-  type Customer = { lambda: number; p: number; till: boolean };
+  type Customer = { lambda: number; p: number; till: boolean; orders: number };
   const customers: Customer[] = [];
   const queues = new Map<string, DueQueue>();
   const assigned: { id: string; ref: string }[] = [];
@@ -147,9 +241,9 @@ export async function seedDemoCustomers(brandId: string, now = new Date()) {
       id = queue.pop()!.id;
     } else {
       // A new customer, shaped by their first basket.
-      let lambda = gamma(rand, 1.1, 1 / 15); // orders a week while active: about one every 14 weeks
-      const ga = gamma(rand, 1.3, 1);
-      let p = ga / (ga + gamma(rand, 2.7, 1)); // chance of stopping after each order: about a third
+      let lambda = gamma(rand, 0.9, 1 / 10); // orders a week while active: about one every 11 weeks, widely spread
+      const ga = gamma(rand, 2.4, 1);
+      let p = ga / (ga + gamma(rand, 1.6, 1)); // chance of stopping after each order: about three in five
       if (o.families.some((f) => frontDoors.has(f))) {
         lambda *= 1.8;
         p *= 0.5;
@@ -163,12 +257,15 @@ export async function seedDemoCustomers(brandId: string, now = new Date()) {
       const month = new Date(o.created_at).getUTCMonth();
       if (month >= 10) lambda *= 0.85;
       id = customers.length;
-      customers.push({ lambda, p: Math.min(0.95, p), till: rand() < 0.6 });
+      customers.push({ lambda, p: Math.min(0.95, p), till: rand() < 0.6, orders: 0 });
     }
     const c = customers[id]!;
+    c.orders += 1;
     const identified = o.channel === "online" ? rand() < 0.97 : rand() < (c.till ? 0.92 : 0.08);
     if (identified) assigned.push({ id: o.id, ref: `gid://shopify/Customer/${7_400_000_000 + id}` });
-    if (rand() >= c.p) queue.push({ due: t + (-Math.log(rand() || 1e-12) / c.lambda) * WEEK, id });
+    // A second order tends to come sooner than later ones: a missed size, the other colour.
+    const rate = c.orders === 1 ? c.lambda * 2 : c.lambda;
+    if (rand() >= c.p) queue.push({ due: t + (-Math.log(rand() || 1e-12) / rate) * WEEK, id });
   }
 
   for (let i = 0; i < assigned.length; i += 5000) {
@@ -180,6 +277,7 @@ export async function seedDemoCustomers(brandId: string, now = new Date()) {
   }
   const result = await refreshCustomerValues(brandId, now);
   return {
+    history,
     orders: orders.length,
     identified: assigned.length,
     customers: new Set(assigned.map((a) => a.ref)).size,
@@ -196,6 +294,7 @@ async function main() {
       : (await queryOne<{ id: string }>(`select b.id from brands b where b.is_demo order by b.created_at desc limit 1`))?.id;
   if (!brandId) throw new Error("No demo brand. Run npm run db:seed-demo first.");
   const out = await seedDemoCustomers(brandId);
+  console.log(`${out.history.orders} earlier orders from ${out.history.from?.toISOString().slice(0, 10)}.`);
   console.log(`${out.customers} demo customers on ${out.identified} of ${out.orders} orders; ${out.scored} scored.`);
   console.log(`Stories: front doors ${out.stories.frontDoors.join(", ")}; one and done ${out.stories.oneAndDone.join(", ")}; marked down ${out.stories.markdown.join(", ")}.`);
 }

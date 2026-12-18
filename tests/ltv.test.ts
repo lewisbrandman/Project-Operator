@@ -150,7 +150,7 @@ describe("customer lifetime value", () => {
     expect(w).toMatchObject({ p50: 40, p90: 120, nudgeDays: 40, lapseDays: 120 });
     // Thin or odd data still gives usable windows.
     expect(secondOrderWindows([])).toMatchObject({ nudgeDays: 45, lapseDays: 150 });
-    expect(secondOrderWindows([2, 3, 4])).toMatchObject({ nudgeDays: 30, lapseDays: 60 });
+    expect(secondOrderWindows([2, 3, 4])).toMatchObject({ nudgeDays: 14, lapseDays: 44 });
 
     expect(segmentFor({ x: 0 }, 0.7, 12, w)).toBe("new");
     expect(segmentFor({ x: 0 }, 0.6, 70, w)).toBe("second_order_due");

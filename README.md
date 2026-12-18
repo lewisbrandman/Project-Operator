@@ -13,12 +13,12 @@ It has six tabs: Trading, Allocation, Merchandising, Suppliers, Finance and Mark
 - **Merchandising: what sells, rises.** Each region gets its own order of styles. A sale in a region puts that style at the top there within 30 seconds, because `orders/create` webhooks are written straight away and tagged with the store's province or state. Below the latest sales, styles rank on how fast they sell in the region and everywhere. Sales lose half their weight every 48 hours, and new styles get a lift. Each style gets a call:
   - **Push:** the hottest 20%.
   - **Clear:** slow, with too much stock. These get every 6th place.
-  - **Pull:** too few sizes or units online. These are held back.
+  - **Pull:** a stock promise it can't keep: too few sizes online, a key size out, too few units or under three weeks of cover. These are held back.
   - **Hold:** everything else.
 
   Merchandisers can pin, push, bury or hide a style in one region or everywhere. The page shows what each region's shoppers see, the ranking with its reasons, and the latest sales. It refreshes every 30 seconds.
-- **Rules.** Eight rules set each style's place, in order, and every style records the rule that placed it (`src/lib/merch/rules.ts`). A merchandiser's own call beats them all. Each rule can be switched off and has its own settings on the Merchandising page.
-  1. **Broken sizes:** held back from the top.
+- **Rules.** Nine rules set each style's place, in order, and every style records the rule that placed it (`src/lib/merch/rules.ts`). A merchandiser's own call beats them all. Each rule can be switched off and has its own settings on the Merchandising page.
+  1. **Stock promise:** held back from the top, and any push withdrawn, when under 60% of sizes are online, a key size is out online (the fewest sizes that make up 60% of the category's units), stock online is under 6 units, or cover is under 3 weeks. A front door held back is flagged to refill first.
   2. **Sold here:** one of the top places in that region for 24 hours.
   3. **Looked at, not bought:** among the most viewed, with half the usual adds to cart or fewer. Buried until it converts.
   4. **Converts, few see it:** buys from views half as well again as most, seen less than most. Pushed up.
@@ -31,13 +31,21 @@ It has six tabs: Trading, Allocation, Merchandising, Suppliers, Finance and Mark
   Engagement rules compare a style with the other styles in the same region, and only once it has 30 views in 7 days.
 - **Online engagement.** The web pixel in `extensions/operator-pixel` counts collection impressions, product views, adds to cart and purchases for each variant and posts them to `POST /api/storefront/events`. Operator keeps hourly counts per style, colour and region (`engagement_buckets`), with the region from the request's geo headers. These counts keep no browser id, IP address or anything else about the shopper (visits, below, are kept apart). The pixel runs only for shoppers who allow analytics, and Operator turns it on at install with `webPixelCreate` (scopes `write_pixels`, `read_customer_events`). The table also takes `ga4` and `import` sources.
 - **On the site.** `GET /api/storefront/rail?shop=…` returns the shopper's regional order: handles, variant ids and badges such as "Just sold in Ontario", never sales figures. The region comes from the host's geo headers (Vercel or Cloudflare), or from the market country. The theme app extension in `extensions/operator-storefront` adds an **Operator rail** block that draws the cards from the store's own product data, in the shopper's currency. To preview another region, add `?operator_region=CA-ON` to any store page.
-- **Marketing (customer lifetime value).** Orders carry Shopify's customer id and nothing else about the customer (scope `read_customers`; wholesale and guests carry none). Each night, and after each order sync, `refreshCustomerValues` in `src/lib/marketing/customers.ts`:
+- **Marketing.** Three views: **Customer base** (the audit), **Outreach** (customers the brand knows) and **Shoppers on the site** (anonymous visits, below). Orders carry Shopify's customer id and nothing else about the customer (scope `read_customers`; wholesale and guests carry none). Each night, and after each order sync, `refreshCustomerValues` in `src/lib/marketing/customers.ts`:
   - fits a modified BG/NBD model (a customer may stop after any order, the first included) and Gamma-Gamma on net spend, in `src/lib/marketing/ltv.ts`, with no Python needed;
   - scores each customer's chance of still buying, expected orders and net sales over 52 weeks, and puts them in a segment: best, new, due a second order, regulars, slipping, lapsed. One-order customers are judged against the brand's own days-to-second-order curve;
   - scores each style family as a **front door**: how often its first-time buyers order again within 90 days, against buyers who started in the same channel, at the same discount and in the same month, shrunk toward the average by 100 buyers;
-  - measures how many store orders carry a customer, and each region's share of orders from returning customers.
+  - measures how many store orders carry a customer, and each region's share of orders from returning customers;
+  - records each customer's share of units bought at full price (95% of the price or more) and what their first order held, and what customers who started with each style family bought in their second order (`second_order_picks`).
 
-  The tab shows segments, cohorts compared at equal age, front doors and regions, and three email lists (second order, win back the valuable, both channels) as CSVs of Shopify customer ids. Each list holds back a stable random 10–15% so its real effect can be measured. A `customers/redact` webhook removes the customer's id from orders and scores and keeps only a hash, so a later sync can't bring it back.
+  **Customer base** is the customer-base audit of Fader, Hardie and Ross (`src/lib/marketing/audit.ts`), read from each order's date, amount and customer id: customers this year in ten groups by spend; this year against last, split into new customers, returning ones and sales with no customer record (customers × orders each × spend per order); the share with a second order by each day after the first, with the Second order rule's message days marked; cohorts by quarter compared at the same age; and each month's sales by the half-year customers first bought in. The first sync reads three years of orders for it, which needs the `read_all_orders` scope (Shopify otherwise gives 60 days).
+
+  **Outreach** shows segments, front doors, regions and four lists as CSVs of Shopify customer ids:
+  - **Second order:** one order, past the brand's median gap to a second and not yet lapsed. A first message at the median gap and a second at day 60 (at least three weeks later). The CSV says which message is due, their first style and size, three styles to suggest (what customers who started with that style most often bought next, in stock online in their size, never the same style) and whether a discount is allowed (none if they paid full price).
+  - **Protect full price:** two or more orders, 80% or more of units at full price. Left out of markdown emails and cart discounts.
+  - **Win back the valuable** and **Both channels.**
+
+  Each list holds back a stable random 10–15% (for Protect full price, a held-back customer gets the usual discounts), so its real effect can be measured. A `customers/redact` webhook removes the customer's id from orders and scores and keeps only a hash, so a later sync can't bring it back.
 - **Shoppers on the site (anonymous visits).** For shoppers who allow analytics, the pixel also sends Shopify's browser id and the page each visit starts on (path and the referring host). `recordVisit` in `src/lib/marketing/visits.ts` keeps the id only as a hash with the brand's own salt (`brands.visitor_salt`), joins events less than 30 minutes apart into one visit (`shopper_visits`, `visit_events`), and the nightly job deletes visits after 30 days. The pixel forgets the id if the shopper withdraws consent. From the last 14 days Operator learns:
   - which first look leads to a purchase in the same visit, shrunk toward the average by 200 visits;
   - which style shoppers who viewed one style went on to buy (lift over the average buying rate);
@@ -80,8 +88,9 @@ To demo on a real brand's range, build a catalog from its public Shopify feed an
 npx tsx scripts/catalog.ts --store www.psychobunny.com --out db/demo/psycho-bunny.json   # already saved in the repo
 npm run db:seed-demo -- --catalog db/demo/psycho-bunny.json --brand "Psycho Bunny (demo numbers)"
 npx tsx scripts/demo-engagement.ts      # redo only the made-up engagement; the seed already runs it
-npx tsx scripts/demo-customers.ts       # redo only the made-up customers and their scores; the seed already runs it
+npx tsx scripts/demo-customers.ts       # redo the made-up customers, with 2.5 years of earlier orders, and their scores; the seed already runs it
 npx tsx scripts/demo-visits.ts          # redo only the made-up site visits; the seed already runs it
+npx tsx scripts/demo-stock-promise.ts   # a key size out and a style running low, for the Stock promise rule; the seed already runs it
 ```
 
 To create your own brand and owner login:
@@ -94,7 +103,7 @@ npm run user:create -- --email you@brand.com --name "Your Name" --brand "Brand n
 
 1. Create an app in the Shopify Dev Dashboard, distributed as a custom app for the store.
 2. Set the app URL to `APP_URL`. Add `APP_URL/api/shopify/callback` as an allowed redirect URL.
-3. Request the scopes in `SHOPIFY_SCOPES`. Reading orders needs **protected customer data access, level 1**. Operator stores no customer names, emails, phone numbers or addresses.
+3. Request the scopes in `SHOPIFY_SCOPES`. Reading orders needs **protected customer data access, level 1**, and orders older than 60 days need `read_all_orders`, which a public app must request from Shopify. Operator stores no customer names, emails, phone numbers or addresses.
 4. Point the mandatory privacy webhooks (`customers/data_request`, `customers/redact`, `shop/redact`) at `APP_URL/api/webhooks/shopify`.
 5. Put the client ID and secret in `SHOPIFY_API_KEY` and `SHOPIFY_API_SECRET`.
 6. Sign in to Operator as an owner, open **Settings**, enter `store.myshopify.com` and choose **Connect Shopify**.

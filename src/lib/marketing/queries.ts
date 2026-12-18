@@ -1,6 +1,6 @@
 import { query, queryOne, type Queryable } from "@/lib/db";
 import { type BgNbd, type GammaGamma } from "./ltv";
-import { customerNumber, frontDoorCall, inHoldout, type ListId, LISTS, type ModelNotes, SEGMENTS, type Segment } from "./customers";
+import { customerNumber, frontDoorCall, inHoldout, type ListId, LISTS, type ModelNotes, PROTECT, secondOrderSchedule, SEGMENTS, type Segment } from "./customers";
 
 export type Model = { fittedAt: Date; asOf: Date; customers: number; bgnbd: BgNbd; gammaGamma: GammaGamma | null; notes: ModelNotes };
 
@@ -163,24 +163,138 @@ export async function frontDoors(brandId: string, db?: Queryable): Promise<Front
   });
 }
 
-export type ListMember = { ref: string; value: number; alive: number; holdout: boolean };
+export type ListMember = { ref: string; value: number; alive: number; holdout: boolean; detail?: Record<string, string | number | null> };
 
 /** Who is on each list, and who is held out of it. */
 export async function listMembers(brandId: string, list: ListId, db?: Queryable): Promise<ListMember[]> {
   const where: Record<ListId, string> = {
     second_order: `segment = 'second_order_due'`,
+    protect_full_price: `orders >= ${PROTECT.minOrders} and full_price_share >= ${PROTECT.fullPriceShare}`,
     // Valuable if still active: predicted value divided by the chance they are.
     win_back: `p_alive < 0.5 and value_52w / nullif(p_alive, 0) >= (select percentile_cont(0.7) within group (order by value_52w / nullif(p_alive, 0)) from customer_values where brand_id = $1)`,
     both_channels: `orders >= 2 and cardinality(channels) = 1
       and value_52w > (select percentile_cont(0.5) within group (order by value_52w) from customer_values where brand_id = $1)
       and first_region in (select distinct region_code from orders where brand_id = $1 and channel = 'pos' and region_code is not null)`,
   };
-  const rows = await query<{ customer_ref: string; value_52w: string; p_alive: string }>(
-    `select customer_ref, value_52w, p_alive from customer_values where brand_id = $1 and ${where[list]} order by value_52w desc`,
+  const rows = await query<{
+    customer_ref: string;
+    value_52w: string;
+    p_alive: string;
+    orders: number;
+    first_order_at: Date;
+    full_price_share: string | null;
+    first_full_price: boolean | null;
+    first_family: string | null;
+    first_size: string | null;
+  }>(
+    `select customer_ref, value_52w, p_alive, orders, first_order_at, full_price_share, first_full_price, first_family, first_size
+       from customer_values where brand_id = $1 and ${where[list]} order by value_52w desc`,
     [brandId],
     db,
   );
-  return rows.map((r) => ({ ref: r.customer_ref, value: Number(r.value_52w), alive: Number(r.p_alive), holdout: inHoldout(list, r.customer_ref, LISTS[list].holdoutPct) }));
+  const members: (ListMember & { row: (typeof rows)[number] })[] = rows.map((r) => ({
+    ref: r.customer_ref,
+    value: Number(r.value_52w),
+    alive: Number(r.p_alive),
+    holdout: inHoldout(list, r.customer_ref, LISTS[list].holdoutPct),
+    row: r,
+  }));
+  if (list === "protect_full_price") {
+    for (const m of members) m.detail = { orders: m.row.orders, full_price_share: Number(m.row.full_price_share).toFixed(2) };
+  }
+  if (list === "second_order" && members.length) {
+    const model = await loadModel(brandId, db);
+    const schedule = model ? secondOrderSchedule(model.notes.secondOrder) : null;
+    const { picksFor, titleOf } = await secondOrderCatalog(brandId, db);
+    const now = Date.now();
+    for (const m of members) {
+      const days = (now - new Date(m.row.first_order_at).getTime()) / 86_400_000;
+      const picks = picksFor(m.row.first_family, m.row.first_size);
+      m.detail = {
+        message: schedule && schedule.twoMessages && days >= schedule.second ? 2 : 1,
+        first_style: m.row.first_family ? titleOf(m.row.first_family) : null,
+        size: m.row.first_size,
+        pick_1: picks[0] ?? null,
+        pick_2: picks[1] ?? null,
+        pick_3: picks[2] ?? null,
+        discount: m.row.first_full_price === false ? "allowed" : "none",
+      };
+    }
+  }
+  return members.map(({ row: _row, ...m }) => m);
+}
+
+/**
+ * What a Second order message can suggest: for a first style family, the
+ * families its customers most often bought next (the brand's own when the
+ * family is too thin), as product handles in stock online in the customer's
+ * size. Never the family they started with.
+ */
+export async function secondOrderCatalog(brandId: string, db?: Queryable) {
+  const [picks, stock] = await Promise.all([
+    query<{ family: string; next_family: string }>(`select family, next_family from second_order_picks where brand_id = $1 order by family, rank`, [brandId], db),
+    query<{ family: string; title: string; size: string; handle: string | null; units: number }>(
+      `select lower(btrim(p.title)) as family, p.title, coalesce(v.size, '') as size, p.handle, sum(greatest(il.available, 0))::int as units
+         from variants v join products p on p.id = v.product_id
+         join inventory_levels il on il.variant_id = v.id
+         join locations l on l.id = il.location_id and l.is_active and l.kind in ('warehouse', 'online')
+        where v.brand_id = $1 and upper(coalesce(p.status, 'ACTIVE')) = 'ACTIVE'
+        group by 1, 2, 3, 4 having sum(greatest(il.available, 0)) > 0
+        order by units desc`,
+      [brandId],
+      db,
+    ),
+  ]);
+  const next = new Map<string, string[]>();
+  for (const p of picks) next.set(p.family, [...(next.get(p.family) ?? []), p.next_family]);
+  const titles = new Map<string, string>();
+  const bySize = new Map<string, string>();
+  const anySize = new Map<string, string>();
+  for (const s of stock) {
+    if (!titles.has(s.family)) titles.set(s.family, s.title);
+    if (!s.handle) continue;
+    if (!bySize.has(`${s.family}|${s.size}`)) bySize.set(`${s.family}|${s.size}`, s.handle);
+    if (!anySize.has(s.family)) anySize.set(s.family, s.handle);
+  }
+  return {
+    titleOf: (family: string) => titles.get(family) ?? family.replace(/\b\w/g, (c) => c.toUpperCase()),
+    picksFor(family: string | null, size: string | null, count = 3) {
+      const out: string[] = [];
+      for (const f of [...(family ? next.get(family) ?? [] : []), ...(next.get("*") ?? [])]) {
+        if (f === family) continue;
+        const handle = size ? bySize.get(`${f}|${size}`) : anySize.get(f);
+        if (handle && !out.includes(handle)) out.push(handle);
+        if (out.length === count) break;
+      }
+      return out;
+    },
+  };
+}
+
+/** What customers who started with each family bought next, for the Outreach page. */
+export async function secondOrderPicksSummary(brandId: string, limit = 8, db?: Queryable) {
+  const rows = await query<{ family: string; starters: number; next_family: string; share: string; rank: number; title: string | null; next_title: string | null; image_url: string | null; color: string | null; category: string | null }>(
+    `with starters as (
+       select first_family as family, count(*)::int as starters from customer_values
+        where brand_id = $1 and first_family is not null group by 1 order by 2 desc limit $2),
+     titles as (
+       select distinct on (lower(btrim(p.title))) lower(btrim(p.title)) as family, p.title, p.image_url, v.color, p.category
+         from products p left join variants v on v.product_id = p.id
+        where p.brand_id = $1 order by lower(btrim(p.title)), p.image_url is null, p.created_at_shopify desc nulls last)
+     select s.family, s.starters, k.next_family, k.share, k.rank, t.title, n.title as next_title, t.image_url, t.color, t.category
+       from starters s join second_order_picks k on k.brand_id = $1 and k.family = s.family and k.rank <= 3 and k.next_family <> s.family
+       left join titles t on t.family = s.family left join titles n on n.family = k.next_family
+      order by s.starters desc, k.rank`,
+    [brandId, limit],
+    db,
+  );
+  const out: { family: string; title: string; starters: number; imageUrl: string | null; color: string | null; category: string | null; next: { title: string; share: number }[] }[] = [];
+  for (const r of rows) {
+    let f = out.find((x) => x.family === r.family);
+    if (!f) out.push((f = { family: r.family, title: r.title ?? r.family, starters: r.starters, imageUrl: r.image_url, color: r.color, category: r.category, next: [] }));
+    f.next.push({ title: r.next_title ?? r.next_family, share: Number(r.share) });
+  }
+  return out;
 }
 
 export async function listSummaries(brandId: string, db?: Queryable) {
@@ -193,11 +307,19 @@ export async function listSummaries(brandId: string, db?: Queryable) {
   });
 }
 
-/** A list as CSV for an email tool: Shopify customer id, send or hold back, and the scores behind it. */
-export function listCsv(members: ListMember[]) {
+/** A list as CSV for an email tool: Shopify customer id, which group, what to say, and the scores behind it. */
+export function listCsv(list: ListId, members: ListMember[]) {
+  const extra = list === "second_order" ? ["message", "first_style", "size", "pick_1", "pick_2", "pick_3", "discount"] : list === "protect_full_price" ? ["orders", "full_price_share"] : [];
+  const apply = LISTS[list].kind === "protect" ? "protect" : "send";
+  const cell = (v: string | number | null | undefined) => {
+    const t = v === null || v === undefined ? "" : String(v);
+    return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
   const lines = [
-    "shopify_customer_id,group,predicted_value_52w,chance_still_buying",
-    ...members.map((m) => `${customerNumber(m.ref)},${m.holdout ? "hold_back" : "send"},${m.value.toFixed(2)},${m.alive.toFixed(3)}`),
+    ["shopify_customer_id", "group", ...extra, "predicted_value_52w", "chance_still_buying"].join(","),
+    ...members.map((m) =>
+      [customerNumber(m.ref), m.holdout ? "hold_back" : apply, ...extra.map((k) => cell(m.detail?.[k])), m.value.toFixed(2), m.alive.toFixed(3)].join(","),
+    ),
   ];
   return `${lines.join("\n")}\n`;
 }

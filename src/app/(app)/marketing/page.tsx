@@ -1,128 +1,139 @@
-import { Thumb } from "@/components/ProductArt";
+import { COHORT_RAMP, CurveLine, NO_RECORD, StackedBars } from "@/components/Charts";
 import { requireSession } from "@/lib/auth";
 import { fmt1, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
-import { FRONT_DOOR, LISTS, SEGMENT_TEXT } from "@/lib/marketing/customers";
-import { COHORT_AGES, cohorts, customerTotals, type FrontDoorRow as FrontDoorRowData, frontDoors, listSummaries, loadModel, segmentSummary } from "@/lib/marketing/queries";
-import { regionName } from "@/lib/merch/regions";
+import { AUDIT_COHORT_AGES, auditPeriods, auditSpan, type Group, newVsExisting, quarterCohorts, revenueByCohort, secondOrderCurve, valueByDecile } from "@/lib/marketing/audit";
+import { secondOrderSchedule } from "@/lib/marketing/customers";
+import { loadModel } from "@/lib/marketing/queries";
 import { MarketingViews } from "./MarketingViews";
 
-const monthLabel = (k: string) => new Date(`${k}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-const fmtDay = (d: Date) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-const times = (v: number) => `×${v.toFixed(2)}`;
+const fmtDay = (d: Date) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Toronto" });
+const monthShort = (d: Date) => d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+const monthLong = (d: Date) => d.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+const signed = (v: number) => `${v >= 0 ? "+" : "−"}${fmtMoney(Math.abs(v))}`;
+const signedPct = (v: number) => `${v >= 0 ? "+" : "−"}${Math.round(Math.abs(v) * 100)}%`;
+const change = (now: number, before: number) => (before ? (now - before) / before : null);
+const DECILE_NAME = ["Top tenth", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Bottom tenth"];
 
-const CALL_TAG = {
-  front_door: { label: "Front door", tone: "good" },
-  weak_front_door: { label: "Weak front door", tone: "warn" },
-  too_few: { label: "Too few to judge", tone: "quiet" },
-  usual: null,
-} as const;
+/** Apparel benchmarks from vendor panels, not peer-reviewed: a guide until the brand's own numbers replace them. */
+const BENCHMARK = { reorderWithinYear: 0.26 };
 
-export default async function MarketingPage() {
+export default async function CustomerBasePage() {
   const session = await requireSession();
-  const model = await loadModel(session.brandId);
+  const now = new Date();
+  const span = await auditSpan(session.brandId);
+  const periods = auditPeriods(now, span.first);
 
-  if (!model) {
+  const header = (
+    <div className="section-head">
+      <div>
+        <h1 className="display">Customer base</h1>
+        <p className="subtitle">
+          The customer-base audit: who bought, how unevenly their value is spread, whether sales grew through new customers or returning ones,
+          and how long a second order takes. The outreach and site rules take their thresholds from here. Store and online orders by Shopify
+          customer id, net of discounts and refunds; wholesale is left out.
+        </p>
+      </div>
+      <div style={{ textAlign: "right" }}>
+        <MarketingViews on="base" />
+        {periods ? (
+          <div className="label" style={{ marginTop: 10 }}>
+            Last {periods.weeks} weeks to {fmtDay(periods.current.to)} · against the {periods.weeks} before
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+
+  if (!periods) {
     return (
       <>
-        <div className="section-head">
-          <div>
-            <h1 className="display">Customers</h1>
-            <p className="subtitle">Who buys, whether they come back, and what they are worth, from Shopify orders by customer.</p>
-          </div>
-          <MarketingViews on="customers" />
-        </div>
+        {header}
         <div className="panel empty">
-          Not enough customers yet. Scores appear once at least 50 customers have orders with a Shopify customer attached; the next sync
-          tries again.
+          The audit needs at least 26 weeks of store and online orders to set two periods side by side. The first sync reads three years
+          where Shopify allows it.
         </div>
       </>
     );
   }
 
-  const [totals, segments, cohortRows, doors, lists] = await Promise.all([
-    customerTotals(session.brandId),
-    segmentSummary(session.brandId),
-    cohorts(session.brandId, model.asOf),
-    frontDoors(session.brandId),
-    listSummaries(session.brandId),
+  const [deciles, split, curve, cohorts, layers, model] = await Promise.all([
+    valueByDecile(session.brandId, periods.current),
+    newVsExisting(session.brandId, periods),
+    secondOrderCurve(session.brandId, now),
+    quarterCohorts(session.brandId, now, span.first),
+    revenueByCohort(session.brandId, now, span.first),
+    loadModel(session.brandId),
   ]);
-  const { bgnbd: bg, gammaGamma: gg, notes } = model;
-  const weeksBetween = bg.alpha / bg.r;
-  const stopShare = bg.a / (bg.a + bg.b);
-  const meanOrder = gg ? (gg.p * gg.gamma) / (gg.q - 1) : null;
-  const latest90 = [...cohortRows].reverse().find((c) => c.reordered[2] !== null);
-  const posCoverage = notes.coverage.pos;
-  const judged = doors.filter((d) => d.call !== "too_few").sort((p, q) => q.lift - p.lift);
-  // The table leads with the strongest and the weakest; the middle and the thin ones wait behind "all".
-  const shown = new Set([...judged.slice(0, 8), ...judged.slice(-4), ...judged.filter((d) => d.call === "weak_front_door")].map((d) => d.family));
-  const top = judged.filter((d) => shown.has(d.family) && judged.indexOf(d) < judged.length - 4 && d.call !== "weak_front_door");
-  const bottom = judged.filter((d) => shown.has(d.family) && !top.includes(d));
-  const hidden = doors.length - shown.size;
+  const { current: cur, previous: prev } = split;
+  const total = (p: typeof cur) => p.new.revenue + p.existing.revenue + p.unidentified;
+  const salesChange = change(total(cur), total(prev));
+  const retail = deciles.revenue + deciles.unidentified;
+  const noRecordShare = retail ? deciles.unidentified / retail : 0;
+  const schedule = model ? secondOrderSchedule(model.notes.secondOrder) : null;
+  const year = periods.weeks === 52;
+  const thisLabel = year ? "This year" : `Last ${periods.weeks} weeks`;
+  const lastLabel = year ? "Last year" : `${periods.weeks} weeks before`;
+  const maxShare = Math.max(...deciles.deciles.map((d) => d.share), 0.01);
 
   return (
     <>
-      <div className="section-head">
-        <div>
-          <h1 className="display">Customers</h1>
-          <p className="subtitle">
-            Who buys, whether they come back, and what they are worth over the next year. Scored nightly from Shopify orders by customer id
-            alone: no names, emails or addresses. Spend is net of discounts and refunds; wholesale is left out.
-          </p>
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <MarketingViews on="customers" />
-          <div className="label" style={{ marginTop: 10 }}>
-            Scored {fmtDay(model.fittedAt)} · {fmtInt(model.customers)} customers
-          </div>
-        </div>
-      </div>
+      {header}
 
       <div className="tiles three">
         <div className="tile">
-          <div className="label">Customers</div>
-          <div className="value">{fmtInt(totals.customers)}</div>
-          <div className="delta">{totals.customers ? fmtPct(totals.repeat / totals.customers) : "—"} have ordered more than once</div>
-        </div>
-        <div className="tile">
-          <div className="label">Predicted net sales, next 52 weeks</div>
-          <div className="value">{fmtMoney(totals.value)}</div>
-          <div className="delta">From customers already on file, before any new ones</div>
-        </div>
-        <div className="tile">
-          <div className="label">Best tenth of customers</div>
-          <div className="value">{totals.value ? fmtPct(totals.topValue / totals.value) : "—"}</div>
-          <div className="delta">of predicted value · {fmtMoney(totals.topValue)}</div>
-        </div>
-        <div className="tile">
-          <div className="label">Second order within 90 days</div>
-          <div className="value">{latest90 ? fmtPct(latest90.reordered[2]!) : "—"}</div>
-          <div className="delta">{latest90 ? `Customers who started in ${monthLabel(latest90.month)}, the latest month 90 days old` : "No month is 90 days old yet"}</div>
-        </div>
-        <div className="tile">
-          <div className="label">
-            <span className={`dot ${posCoverage === null ? "" : posCoverage >= 0.7 ? "good" : "warn"}`} />
-            Store orders with a customer
-          </div>
-          <div className="value">{posCoverage === null ? "—" : fmtPct(posCoverage)}</div>
+          <div className="label">Customers, {thisLabel.toLowerCase()}</div>
+          <div className="value">{fmtInt(deciles.customers)}</div>
           <div className="delta">
-            Last 90 days · online {notes.coverage.online === null ? "—" : fmtPct(notes.coverage.online)}. A store sale with no customer makes them look lapsed
+            {cur.new.customers + cur.existing.customers ? fmtPct(cur.new.customers / (cur.new.customers + cur.existing.customers)) : "—"} new in
+            the period · {fmtPct(deciles.oneOrderShare)} placed one order
+          </div>
+        </div>
+        <div className="tile">
+          <div className="label">Top tenth of customers</div>
+          <div className="value">{fmtPct(deciles.top10)}</div>
+          <div className="delta">
+            of their sales · top fifth {fmtPct(deciles.top20)}, bottom half {fmtPct(deciles.bottom50)}
+          </div>
+        </div>
+        <div className="tile">
+          <div className="label">Bought again within {curve ? (curve.horizon === 365 ? "a year" : `${curve.horizon} days`) : "a year"}</div>
+          <div className="value">{curve ? fmtPct(curve.share) : "—"}</div>
+          <div className="delta">
+            {curve
+              ? `Of ${fmtInt(curve.customers)} customers whose first order is that old${curve.horizon === 365 ? ` · apparel benchmark about ${fmtPct(BENCHMARK.reorderWithinYear)}` : ""}`
+              : "Not enough history yet"}
           </div>
         </div>
         <div className="tile">
           <div className="label">Typical wait for a second order</div>
-          <div className="value">{notes.secondOrder.p50 === null ? "—" : `${Math.round(notes.secondOrder.p50)} days`}</div>
+          <div className="value">{curve?.median === null || !curve ? "—" : `${Math.round(curve.median)} days`}</div>
           <div className="delta">
-            {notes.secondOrder.p90 === null ? "No second orders yet" : `Nine in ten second orders come within ${Math.round(notes.secondOrder.p90)} days`}
+            {curve?.p25 != null && curve.p90 != null
+              ? `A quarter of second orders come within ${Math.round(curve.p25)} days, nine in ten within ${Math.round(curve.p90)}`
+              : "No second orders yet"}
           </div>
+        </div>
+        <div className="tile">
+          <div className="label">Sales, {thisLabel.toLowerCase()} against {lastLabel.toLowerCase()}</div>
+          <div className="value">{salesChange === null ? "—" : signedPct(salesChange)}</div>
+          <div className="delta">
+            New customers {signed(cur.new.revenue - prev.new.revenue)} · returning {signed(cur.existing.revenue - prev.existing.revenue)}
+          </div>
+        </div>
+        <div className="tile">
+          <div className="label">
+            <span className={`dot ${noRecordShare > 0.2 ? "warn" : "good"}`} />
+            Sales with no customer record
+          </div>
+          <div className="value">{fmtPct(noRecordShare)}</div>
+          <div className="delta">Mostly store sales with no customer taken at the till. Those buyers look new or lapsed to every view here</div>
         </div>
       </div>
 
       <section className="section">
         <div className="section-head">
-          <h2 className="title">Where customers stand</h2>
-          <span className="label">
-            One order: nudged after {notes.secondOrder.nudgeDays} days, lapsed after {notes.secondOrder.lapseDays}, from this brand&apos;s own second orders
-          </span>
+          <h2 className="title">One year: how unevenly value is spread</h2>
+          <span className="label">Customers ranked by what they spent {thisLabel.toLowerCase()}, in ten equal groups</span>
         </div>
         <div className="panel table-wrap">
           <table className="middle">
@@ -130,286 +141,272 @@ export default async function MarketingPage() {
               <tr>
                 <th>Customers</th>
                 <th className="right">How many</th>
-                <th className="right">Share</th>
-                <th className="right">Orders each</th>
+                <th className="bar-cell">Share of their sales</th>
                 <th className="right">Spent each</th>
-                <th className="right" title="Predicted net sales over the next 52 weeks, per customer">
-                  Next 52 weeks, each
-                </th>
-                <th className="right">Next 52 weeks, all</th>
+                <th className="right">Orders each</th>
               </tr>
             </thead>
             <tbody>
-              {segments.map((s) => (
-                <tr key={s.segment}>
-                  <td>
-                    <span className={`dot ${SEGMENT_TEXT[s.segment].tone}`} />
-                    <strong>{SEGMENT_TEXT[s.segment].name}</strong>
-                    <div className="reason">{SEGMENT_TEXT[s.segment].who}</div>
+              {deciles.deciles.map((d) => (
+                <tr key={d.decile}>
+                  <td>{DECILE_NAME[d.decile - 1]}</td>
+                  <td className="right">{fmtInt(d.customers)}</td>
+                  <td className="bar-cell">
+                    <div className="with-bar">
+                      <span className="decile-bar" style={{ width: `${(d.share / maxShare) * 100}%` }} />
+                      <span className="nowrap">{fmtPct(d.share)}</span>
+                    </div>
                   </td>
-                  <td className="right">{fmtInt(s.customers)}</td>
-                  <td className="right">{totals.customers ? fmtPct(s.customers / totals.customers) : "—"}</td>
-                  <td className="right">{s.customers ? fmt1(s.orders) : "—"}</td>
-                  <td className="right">{s.customers ? fmtMoney(s.spend) : "—"}</td>
-                  <td className="right">{s.customers ? fmtMoney(s.value / s.customers) : "—"}</td>
-                  <td className="right">{fmtMoney(s.value)}</td>
+                  <td className="right">{fmtMoney(d.avgSpend)}</td>
+                  <td className="right">{fmt1(d.avgOrders)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <p className="small-text muted" style={{ marginTop: 10, maxWidth: "90ch" }}>
+          {fmtMoney(deciles.revenue)} from customers on file. Another {fmtMoney(deciles.unidentified)} ({fmtPct(noRecordShare)} of store and
+          online sales) has no customer record and can&apos;t be placed in a group. The top tenth is who Early access and Loyalist picks are for;
+          the bottom half is where paid outreach earns least.
+        </p>
       </section>
 
       <section className="section">
         <div className="section-head">
-          <h2 className="title">Lists to send</h2>
-          <span className="label">Each list keeps a random group back, so the difference in their orders shows what the list really did</span>
+          <h2 className="title">Two years side by side: new customers or returning ones?</h2>
+          <span className="label">New: first order on file falls in the period · returning: ordered before it</span>
         </div>
         <div className="panel table-wrap">
           <table className="middle">
             <thead>
               <tr>
-                <th>List</th>
-                <th>What to send</th>
-                <th className="right">To send</th>
-                <th className="right">Held back</th>
-                <th className="right">Their predicted value</th>
                 <th />
+                <th className="right">{lastLabel}</th>
+                <th className="right">{thisLabel}</th>
+                <th className="right">Change</th>
               </tr>
             </thead>
             <tbody>
-              {lists.map((l) => (
-                <tr key={l.id}>
-                  <td>
-                    <strong>{l.name}</strong>
-                    <div className="reason">{l.who}</div>
-                  </td>
-                  <td className="reason">{l.send}</td>
-                  <td className="right">{fmtInt(l.sending)}</td>
-                  <td className="right nowrap">
-                    {fmtInt(l.held)} <span className="muted">· {LISTS[l.id].holdoutPct}%</span>
-                  </td>
-                  <td className="right">{fmtMoney(l.value)}</td>
-                  <td className="right">
-                    <a className="btn small ghost" href={`/marketing/lists/${l.id}`} download>
-                      Download
-                    </a>
-                  </td>
-                </tr>
-              ))}
+              <GroupRows name="New customers" before={prev.new} now={cur.new} />
+              <GroupRows name="Returning customers" before={prev.existing} now={cur.existing} />
+              <tr className="group-row">
+                <td>
+                  <strong>No customer record</strong>
+                </td>
+                <td className="right">{fmtMoney(prev.unidentified)}</td>
+                <td className="right">{fmtMoney(cur.unidentified)}</td>
+                <td className="right">
+                  <Change now={cur.unidentified} before={prev.unidentified} />
+                </td>
+              </tr>
+              <tr className="group-row total-row">
+                <td>
+                  <strong>All store and online sales</strong>
+                </td>
+                <td className="right">{fmtMoney(total(prev))}</td>
+                <td className="right">{fmtMoney(total(cur))}</td>
+                <td className="right">
+                  <Change now={total(cur)} before={total(prev)} />
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
-        <p className="small-text muted" style={{ marginTop: 10 }}>
-          Downloads hold Shopify customer ids and whether each is to send or held back, for an email tool that matches on the Shopify id.
-          Carted-but-not-bought styles are on the Merchandising tab.
-        </p>
-      </section>
-
-      <section className="section">
-        <div className="section-head">
-          <h2 className="title">Cohorts, compared at the same age</h2>
-          <span className="label">By the month of their first order · blank until every customer in the month is that old</span>
-        </div>
-        <div className="panel table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>First order in</th>
-                <th className="right">Customers</th>
-                {COHORT_AGES.map((d) => (
-                  <th key={d} className="right">
-                    Reordered by {d} days
-                  </th>
-                ))}
-                <th className="right">Spent in first 90 days</th>
-                <th className="right">Next 52 weeks, each</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cohortRows.map((c) => (
-                <tr key={c.month}>
-                  <td className="nowrap">
-                    {monthLabel(c.month)}
-                    {c.holiday ? (
-                      <span className="tag quiet" style={{ marginLeft: 8 }} title="Holiday customers tend to order less afterwards">
-                        Holiday
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="right">{fmtInt(c.customers)}</td>
-                  {c.reordered.map((r, i) => (
-                    <td key={i} className="right">
-                      {r === null ? <span className="muted">—</span> : fmtPct(r)}
-                    </td>
-                  ))}
-                  <td className="right">{c.spend90 === null ? <span className="muted">—</span> : fmtMoney(c.spend90)}</td>
-                  <td className="right">{fmtMoney(c.value)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="section-head">
-          <h2 className="title">Front doors: first purchases that bring customers back</h2>
-          <span className="label">
-            {judged.length} style families with {FRONT_DOOR.minBuyers}+ first-time buyers · colours counted together
-          </span>
-        </div>
-        <div className="panel table-wrap">
-          <FrontDoorTable rows={top} windowDays={notes.windowDays} shrinkBuyers={notes.shrinkBuyers}>
-            {judged.length > top.length + bottom.length ? (
-              <tr className="gap-row">
-                <td colSpan={8}>{judged.length - top.length - bottom.length} more close to the usual rate · all of them are listed under the table</td>
-              </tr>
-            ) : null}
-            {bottom.map((d) => (
-              <FrontDoorRow key={d.family} d={d} windowDays={notes.windowDays} />
-            ))}
-          </FrontDoorTable>
-        </div>
-        {hidden > 0 ? (
-          <details className="more">
-            <summary>All {doors.length} style families, strongest first</summary>
-            <div className="panel table-wrap">
-              <FrontDoorTable rows={[...judged, ...doors.filter((d) => d.call === "too_few")]} windowDays={notes.windowDays} shrinkBuyers={notes.shrinkBuyers} />
-            </div>
-          </details>
-        ) : null}
         <p className="small-text muted" style={{ marginTop: 10, maxWidth: "90ch" }}>
-          A front door is a style whose first-time buyers come back more than buyers like them: {times(FRONT_DOOR.lift)} or better, from at
-          least {FRONT_DOOR.minBuyers} buyers. It may only mark a good customer rather than make one, so test it against a holdout before it
-          pushes on the site. A weak front door sells mostly at 30% off or more, mostly to first-time buyers, who return
-          {" "}{times(FRONT_DOOR.weakLift)} as often as the brand&apos;s customers or less.
+          Sales {total(cur) >= total(prev) ? "rose" : "fell"} {fmtMoney(Math.abs(total(cur) - total(prev)))}: {signed(cur.new.revenue - prev.new.revenue)} from
+          new customers, {signed(cur.existing.revenue - prev.existing.revenue)} from returning ones and {signed(cur.unidentified - prev.unidentified)} with
+          no record. Sales are customers × orders each × spend per order, so the rows show which of the three moved.
+          {periods.priorWeeks < periods.weeks
+            ? ` Only ${periods.priorWeeks} weeks of orders sit before ${lastLabel.toLowerCase()}, so some of its "new" customers had bought before.`
+            : ""}
         </p>
       </section>
 
-      <div className="two-col">
+      {curve ? (
         <section className="section">
           <div className="section-head">
-            <h2 className="title">Regions</h2>
-            <span className="label">Last 90 days, orders with a customer</span>
+            <h2 className="title">One cohort over time: how long a second order takes</h2>
+            <span className="label">
+              Customers whose first order is at least {curve.horizon} days old · share with a second order by each day
+            </span>
+          </div>
+          <div className="two-col chart-row">
+            <CurveLine
+              title={`Share with a second order, by days since the first (${fmtInt(curve.customers)} customers)`}
+              points={curve.points.map((p) => ({ x: p.day, y: p.share }))}
+              marks={
+                schedule
+                  ? [
+                      { x: schedule.first, label: `First message · day ${schedule.first}` },
+                      ...(schedule.twoMessages ? [{ x: schedule.second, label: `Second · day ${schedule.second}` }] : []),
+                    ].filter((m) => m.x <= curve.horizon)
+                  : []
+              }
+              xLabel={(d) => `By day ${d}`}
+            />
+            <div className="panel" style={{ padding: "18px 22px" }}>
+              <p className="small-text">
+                <strong>{fmtPct(curve.share)}</strong> of these customers placed a second order within {curve.horizon} days. Half of those who did
+                came back within <strong>{curve.median === null ? "—" : Math.round(curve.median)} days</strong>, three in four within{" "}
+                {curve.p75 === null ? "—" : Math.round(curve.p75)}.
+              </p>
+              {schedule ? (
+                <p className="small-text">
+                  <strong>The Second order rule</strong> sends its first message at day {schedule.first}, this brand&apos;s median gap, and
+                  {schedule.twoMessages ? ` a second at day ${schedule.second}` : " no second, since the gap runs past"}. A one-order customer is
+                  counted lapsed after day {schedule.stop}, when nine in ten second orders have come.
+                </p>
+              ) : null}
+              <p className="small-text muted">
+                Benchmarks for apparel, from vendor panels rather than peer-reviewed work: about {fmtPct(BENCHMARK.reorderWithinYear)} buy again
+                within 12 months, and the median gap is 15 to 27 days. This brand&apos;s own curve replaces them.
+              </p>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {cohorts.length ? (
+        <section className="section">
+          <div className="section-head">
+            <h2 className="title">Cohorts compared at the same age</h2>
+            <span className="label">By the quarter of their first order · blank until every customer in the quarter is that old</span>
           </div>
           <div className="panel table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Region</th>
-                  <th className="right">Orders</th>
-                  <th className="right">From returning customers</th>
-                  <th>Leads with</th>
+                  <th>First order in</th>
+                  <th className="right">Customers</th>
+                  {AUDIT_COHORT_AGES.map((d) => (
+                    <th key={d} className="right" title={`Share who placed a second order within ${d} days of their first`}>
+                      Back by {d === 365 ? "a year" : `day ${d}`}
+                    </th>
+                  ))}
+                  <th className="right">First 90 days, each</th>
+                  <th className="right" title="Predicted net sales over the next 52 weeks, per customer">
+                    Next 52 weeks
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {notes.regions.slice(0, 12).map((r) => (
-                  <tr key={r.code}>
-                    <td>{regionName(r.code)}</td>
-                    <td className="right">{fmtInt(r.orders)}</td>
-                    <td className="right">{fmtPct(r.returningShare)}</td>
-                    <td className="reason">
-                      {Math.round(r.returningShare * 100) < 40 ? "New region: front doors and proven sellers" : Math.round(r.returningShare * 100) > 60 ? "Home region: new arrivals" : "A mix of both"}
+                {[...cohorts].reverse().map((c) => (
+                  <tr key={c.quarter}>
+                    <td className="nowrap">
+                      {c.quarter}
+                      {c.holiday ? (
+                        <span className="tag quiet" style={{ marginLeft: 8 }} title="Mostly holiday customers, who tend to order less afterwards">
+                          Holiday
+                        </span>
+                      ) : null}
                     </td>
+                    <td className="right">{fmtInt(c.customers)}</td>
+                    {c.reordered.map((r, i) => (
+                      <td key={i} className="right">
+                        {r === null ? <span className="muted">—</span> : fmtPct(r)}
+                      </td>
+                    ))}
+                    <td className="right">{c.spend90 === null ? <span className="muted">—</span> : fmtMoney(c.spend90)}</td>
+                    <td className="right">{fmtMoney(c.value)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <p className="small-text muted" style={{ marginTop: 10, maxWidth: "90ch" }}>
+            Newest first. Read across a row for how a cohort fades, and down a column to see whether newer customers are better or worse than
+            older ones at the same age. The first six months on file are left out, since their first orders include customers who bought
+            before the history begins. Predicted value falls with age because older cohorts have already spent much of theirs.
+          </p>
         </section>
+      ) : null}
 
+      {layers ? (
         <section className="section">
           <div className="section-head">
-            <h2 className="title">How the scores work</h2>
+            <h2 className="title">The whole base over time: whose sales are they?</h2>
+            <span className="label">
+              Each month&apos;s store and online sales, by when the customer first bought · {monthLong(layers.months[0]!.month)} to{" "}
+              {monthLong(layers.months[layers.months.length - 1]!.month)}
+            </span>
           </div>
-          <div className="panel" style={{ padding: "18px 22px" }}>
-            <p className="small-text">
-              <strong>Orders.</strong> A modified BG/NBD model reads each customer&apos;s order count, last order and first order. On this
-              brand&apos;s orders, a typical customer buys about every {Math.round(weeksBetween)} weeks while active, and {fmtPct(stopShare)} stop
-              after any given order, the first included, so a long-silent one-time buyer counts as lapsing.
-            </p>
-            <p className="small-text">
-              <strong>Spend.</strong>{" "}
-              {meanOrder === null
-                ? "Too few repeat buyers to model order value yet; each customer's own average is used."
-                : `A Gamma-Gamma model expects about ${fmtMoney(meanOrder)} a repeat order, pulled toward each customer's own average as they order more.`}{" "}
-              {notes.spendFrequencyCorrelation === null
-                ? ""
-                : `It assumes big spenders don't order more often; here the two correlate at ${notes.spendFrequencyCorrelation.toFixed(2)}, ${Math.abs(notes.spendFrequencyCorrelation) < 0.3 ? "close enough to zero" : "too high to trust the spend forecast fully"}.`}
-            </p>
-            <p className="small-text">
-              <strong>Value.</strong> Expected orders in the next 52 weeks times expected spend per order. The models assume a steady pace of
-              buying, which is why cohorts are compared at the same age above.
-            </p>
+          <div className="two-col chart-row">
+            <StackedBars
+              title="Monthly sales by the half-year of each customer's first order"
+              series={layers.bands}
+              colors={[...COHORT_RAMP.slice(0, layers.bands.length - 1), NO_RECORD]}
+              bars={layers.months.map((m) => ({
+                label: monthShort(m.month) === "Jan" ? `Jan ${m.month.getUTCFullYear()}` : monthShort(m.month),
+                title: monthLong(m.month),
+                values: m.values,
+              }))}
+            />
+            <LayerNotes layers={layers} />
           </div>
         </section>
-      </div>
+      ) : null}
     </>
   );
 }
 
-function FrontDoorTable({ rows, windowDays, shrinkBuyers, children }: { rows: FrontDoorRowData[]; windowDays: number; shrinkBuyers: number; children?: React.ReactNode }) {
+function LayerNotes({ layers }: { layers: NonNullable<Awaited<ReturnType<typeof revenueByCohort>>> }) {
+  const last = layers.months[layers.months.length - 1]!;
+  const sum = last.values.reduce((a, b) => a + b, 0) || 1;
+  const k = layers.bands.length;
+  const newest = last.values[k - 2]!;
+  const earlier = last.values.slice(0, k - 2).reduce((a, b) => a + b, 0);
+  const none = last.values[k - 1]!;
   return (
-    <table className="middle">
-      <thead>
-        <tr>
-          <th>Style</th>
-          <th className="right">First-time buyers</th>
-          <th className="right" title={`Second order within ${windowDays} days, against buyers who started in the same channel, at the same discount, in the same month`}>
-            Back within {windowDays} days
-          </th>
-          <th className="right" title={`Shrunk toward ×1.00 by ${shrinkBuyers} average buyers, so a small sample can't crown a style`}>
-            Score
-          </th>
-          <th className="right">At 30% off+</th>
-          <th className="right">In stores</th>
-          <th className="right">Sizes online</th>
-          <th>Call</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((d) => (
-          <FrontDoorRow key={d.family} d={d} windowDays={windowDays} />
-        ))}
-        {children}
-      </tbody>
-    </table>
+    <div className="panel" style={{ padding: "18px 22px" }}>
+      <p className="small-text">
+        In {monthLong(last.month)}, <strong>{fmtPct(newest / sum)}</strong> of sales came from customers who first bought in the latest
+        half-year, <strong>{fmtPct(earlier / sum)}</strong> from customers who started earlier, and {fmtPct(none / sum)} had no customer record.
+      </p>
+      <p className="small-text">
+        Each band is the customers who first bought in that half-year. A band that thins fast is customers who don&apos;t come back, which is
+        what the Second order rule works on. A business carried by its newest band has to keep buying new customers to grow.
+      </p>
+      <p className="small-text muted">Hover a bar for each band&apos;s sales.</p>
+    </div>
   );
 }
 
-function FrontDoorRow({ d, windowDays }: { d: FrontDoorRowData; windowDays: number }) {
-  const tag = CALL_TAG[d.call];
-  const brokenSizes = d.sizesTotal > 0 && d.sizesOnline / d.sizesTotal < 0.8;
+function Change({ now, before }: { now: number; before: number }) {
+  const c = change(now, before);
+  if (c === null) return <span className="muted">—</span>;
+  if (Math.round(c * 100) === 0) return <span>0%</span>;
+  return <span className={c > 0 ? "good-text" : "bad-text"}>{signedPct(c)}</span>;
+}
+
+function GroupRows({ name, before, now }: { name: string; before: Group; now: Group }) {
+  const each = (g: Group) => (g.customers ? g.orders / g.customers : 0);
+  const per = (g: Group) => (g.orders ? g.revenue / g.orders : 0);
   return (
-    <tr>
-      <td className="style-cell">
-        <div className="with-thumb">
-          <Thumb title={d.title} color={d.color} category={d.category} imageUrl={d.imageUrl} />
-          <div>{d.title}</div>
-        </div>
-      </td>
-      <td className="right">{fmtInt(d.firstBuyers)}</td>
-      <td className="right nowrap">
-        {d.firstBuyers ? (
-          <>
-            {fmtPct(d.returned / d.firstBuyers)} <span className="muted">· {fmtPct(d.expected / d.firstBuyers)} expected</span>
-          </>
-        ) : (
-          <span className="muted">No first orders {windowDays} days old</span>
-        )}
-      </td>
-      <td className="right">{d.firstBuyers ? times(d.lift) : <span className="muted">—</span>}</td>
-      <td className="right">{d.firstBuyers ? fmtPct(d.discountedShare) : "—"}</td>
-      <td className="right">{d.firstBuyers ? fmtPct(d.storeShare) : "—"}</td>
-      <td className={`right${brokenSizes ? " bad-text" : ""}`}>
-        {d.sizesOnline}/{d.sizesTotal}
-      </td>
-      <td>
-        {tag ? <span className={`tag ${tag.tone}`}>{tag.label}</span> : null}
-        {d.call === "front_door" && brokenSizes ? <span className="tag bad">Fix sizes before pushing</span> : null}
-        {d.call === "weak_front_door" ? <div className="reason">Its markdown brings in buyers who rarely return. Keep it out of prospecting ads.</div> : null}
-      </td>
-    </tr>
+    <>
+      <tr className="group-row">
+        <td>
+          <strong>{name}</strong>
+        </td>
+        <td className="right">{fmtMoney(before.revenue)}</td>
+        <td className="right">{fmtMoney(now.revenue)}</td>
+        <td className="right">
+          <Change now={now.revenue} before={before.revenue} />
+        </td>
+      </tr>
+      {[
+        ["Customers", fmtInt(before.customers), fmtInt(now.customers), now.customers, before.customers],
+        ["Orders each", fmt1(each(before)), fmt1(each(now)), each(now), each(before)],
+        ["Spend per order", fmtMoney(per(before)), fmtMoney(per(now)), per(now), per(before)],
+      ].map(([label, b, n, nv, bv]) => (
+        <tr key={label as string} className="sub-row">
+          <td className="muted">{label}</td>
+          <td className="right">{b}</td>
+          <td className="right">{n}</td>
+          <td className="right">
+            <Change now={nv as number} before={bv as number} />
+          </td>
+        </tr>
+      ))}
+    </>
   );
 }

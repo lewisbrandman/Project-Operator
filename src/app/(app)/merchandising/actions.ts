@@ -79,6 +79,7 @@ export async function saveRules(formData: FormData) {
     clearCoverWeeks: bounded(formData, "clearCoverWeeks", 1, 104, current.clearCoverWeeks),
     minSizeShare: bounded(formData, "minSizeSharePct", 0, 100, current.minSizeShare * 100) / 100,
     minUnits: Math.round(bounded(formData, "minUnits", 0, 1000, current.minUnits)),
+    promiseCoverWeeks: bounded(formData, "promiseCoverWeeks", 0, 26, current.promiseCoverWeeks),
     showBadges: formData.get("showBadges") === "on",
     minViews: Math.round(bounded(formData, "minViews", 5, 10_000, current.minViews)),
     engagementWeight: bounded(formData, "engagementWeightPct", 0, 100, current.engagementWeight * 100) / 100,

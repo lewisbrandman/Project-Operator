@@ -92,12 +92,24 @@ export function coverWeeks(item: MerchItem): number | null {
   return item.weeklyUnits > 0 ? item.unitsTotal / item.weeklyUnits : null;
 }
 
+/**
+ * The stock promise: a style is held back from the top, and any push
+ * withdrawn, when a shopper might land on it and not find their size. That is
+ * too few sizes online, a key size out, too few units, or under three weeks
+ * of cover at the current rate of sale.
+ */
 export function stockGuard(item: MerchItem, policy: MerchPolicy): string | null {
   const sizeShare = item.sizesTotal > 0 ? item.sizesOnline / item.sizesTotal : 0;
   if (sizeShare < policy.minSizeShare) {
     return item.sizesTotal > 1 ? `only ${item.sizesOnline} of ${item.sizesTotal} sizes online` : "out of stock online";
   }
+  const keyOut = item.keySizesOut ?? [];
+  if (keyOut.length) return `${keyOut.length === 1 ? "key size" : "key sizes"} ${keyOut.join(", ")} out online`;
   if (item.unitsOnline < policy.minUnits) return `${item.unitsOnline} ${item.unitsOnline === 1 ? "unit" : "units"} online`;
+  const cover = coverWeeks(item);
+  if (policy.promiseCoverWeeks > 0 && cover !== null && cover < policy.promiseCoverWeeks) {
+    return `${cover < 1 ? "under a week" : `${Math.floor(cover)} ${Math.floor(cover) === 1 ? "week" : "weeks"}`} of cover left`;
+  }
   return null;
 }
 
@@ -105,6 +117,8 @@ type Work = Omit<RankedItem, "position" | "block" | "reason" | "badge" | "flags"
   block: Block | null;
   /** The style family's front-door score, when the rule applies here. */
   frontDoor: number | null;
+  /** Its family brings first-time buyers back, whether or not the rule is on: refill it first. */
+  isFrontDoor: boolean;
   guard: string | null;
   fresh: number;
   flags: string[];
@@ -177,6 +191,7 @@ export function rankRegion(args: {
       signals: sig,
       guard: on("stock_guard") ? stockGuard(item, policy) : null,
       frontDoor: door,
+      isFrontDoor: args.frontDoors?.lifts.has(item.productId) ?? false,
       call: "hold" as Call,
       block: null,
       rule: null,
@@ -260,6 +275,7 @@ export function rankRegion(args: {
   const out: RankedItem[] = ordered.map((w) => {
     const block = w.block!;
     const flags = [...w.flags];
+    if (w.guard && w.isFrontDoor) flags.push("Front door: refill it first");
     if (block === "pinned" && w.guard) flags.push(`Pinned, but ${w.guard}`);
     if (w.override?.action === "push" && w.guard) flags.push(`Pushed by hand, held back: ${w.guard}`);
     if (block === "pulled" && w.lastSoldInRegion && w.lastSoldInRegion.getTime() >= windowStart) {
@@ -308,7 +324,7 @@ function reasonFor(w: Work, block: Block, region: Region | null, policy: MerchPo
   const scope = w.override?.regionCode ? where : " everywhere";
   if (block === "hidden") return `Hidden from the site by hand${scope}`;
   if (block === "pinned") return `Pinned by hand${scope}`;
-  if (block === "pulled") return `Held back: ${w.guard}`;
+  if (block === "pulled") return `Held back: ${w.guard}${w.isFrontDoor ? ". Its first-time buyers come back more than most, so refill it first" : ""}`;
   const e = w.engagement;
   if (block === "buried" && w.rule === "looked_not_bought" && e) {
     return `Looked at, not bought: ${e.views} views${where}, ${pct(e.addRate)} added to cart. Buried until it converts`;

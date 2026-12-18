@@ -24,6 +24,8 @@ export type MerchPolicy = {
   minSizeShare: number;
   /** Stock guard: units that must be in stock online. */
   minUnits: number;
+  /** Stock promise: weeks of cover below which a push is withdrawn. 0 turns the check off. */
+  promiseCoverWeeks: number;
   /** Show "Just sold in Ontario" style badges to shoppers. */
   showBadges: boolean;
   /** Weight of online engagement: add-to-cart intent, and the lift or drag of a signal. 0 turns it off. */
@@ -47,6 +49,7 @@ export const DEFAULT_MERCH_POLICY: MerchPolicy = {
   clearEvery: 6,
   minSizeShare: 0.6,
   minUnits: 6,
+  promiseCoverWeeks: 3,
   showBadges: true,
   engagementWeight: 0.25,
   minViews: 30,
@@ -76,6 +79,8 @@ export type MerchItem = {
   unitsTotal: number;
   /** Retail and online units a week over the last four weeks, every region. */
   weeklyUnits: number;
+  /** Key sizes (the core of the category's size curve) with nothing in stock online. */
+  keySizesOut?: string[];
 };
 
 /** Sales of one item in one region in one hour. regionCode is the raw "CA-ON" style code, or null when unknown. */

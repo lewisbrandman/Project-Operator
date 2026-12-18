@@ -89,6 +89,7 @@ export async function loadMerchItems(brandId: string, options: { category?: stri
     tagged_new: boolean;
     sizes_total: number;
     sizes_online: number;
+    sizes_out: string[];
     units_online: number;
     units_total: number;
     units_28d: number;
@@ -113,6 +114,7 @@ export async function loadMerchItems(brandId: string, options: { category?: stri
             exists (select 1 from unnest(p.tags) t where lower(t) = 'new') as tagged_new,
             count(*)::int as sizes_total,
             (count(*) filter (where coalesce(s.online, 0) > 0))::int as sizes_online,
+            array_remove(array_agg(case when coalesce(s.online, 0) = 0 then coalesce(v.size, '') end), null) as sizes_out,
             coalesce(sum(s.online), 0)::int as units_online,
             coalesce(sum(s.total), 0)::int as units_total,
             coalesce(sum(d.units), 0)::int as units_28d
@@ -126,6 +128,7 @@ export async function loadMerchItems(brandId: string, options: { category?: stri
     [brandId, options.category ?? null],
     db,
   );
+  const keySizes = await loadKeySizes(brandId, db);
   return rows.map((r) => ({
     key: `${r.product_id}|${r.color}`,
     productId: r.product_id,
@@ -143,7 +146,40 @@ export async function loadMerchItems(brandId: string, options: { category?: stri
     unitsOnline: r.units_online,
     unitsTotal: r.units_total,
     weeklyUnits: r.units_28d / 4,
+    keySizesOut: r.sizes_out.filter((size) => keySizes.get(r.category ?? "")?.has(size)),
   }));
+}
+
+/** The core of a size curve: the fewest sizes that make up 60% of a category's units. */
+export const KEY_SIZE_SHARE = 0.6;
+
+export function keySizesFrom(units: { size: string; units: number }[]) {
+  const total = units.reduce((s, u) => s + u.units, 0);
+  const out = new Set<string>();
+  let covered = 0;
+  for (const u of [...units].sort((p, q) => q.units - p.units || p.size.localeCompare(q.size))) {
+    if (total <= 0 || covered / total >= KEY_SIZE_SHARE) break;
+    out.add(u.size);
+    covered += u.units;
+  }
+  return out;
+}
+
+/** Key sizes by category, from the last 26 weeks of store and online sales. */
+export async function loadKeySizes(brandId: string, db?: Queryable) {
+  const rows = await query<{ category: string; size: string; units: number }>(
+    `select coalesce(p.category, '') as category, coalesce(v.size, '') as size, sum(ol.net_quantity)::int as units
+       from order_lines ol join orders o on o.id = ol.order_id
+       join variants v on v.id = ol.variant_id join products p on p.id = v.product_id
+      where o.brand_id = $1 and o.cancelled_at is null and o.channel in ('online', 'pos')
+        and o.created_at > now() - interval '26 weeks' and v.size is not null
+      group by 1, 2 having sum(ol.net_quantity) > 0`,
+    [brandId],
+    db,
+  );
+  const byCategory = new Map<string, { size: string; units: number }[]>();
+  for (const r of rows) byCategory.set(r.category, [...(byCategory.get(r.category) ?? []), { size: r.size, units: r.units }]);
+  return new Map([...byCategory.entries()].map(([c, u]) => [c, keySizesFrom(u)]));
 }
 
 /** Retail and online sales by style, colour, region and hour. Wholesale orders say nothing about shoppers, so they are left out. */
@@ -220,7 +256,7 @@ export async function rankForBrand(
   const [sales, engagement, frontDoors] = await Promise.all([
     loadSales(brandId, policy, db),
     loadEngagement(brandId, db),
-    policy.rules.front_door ? loadFrontDoors(brandId, db) : Promise.resolve(undefined),
+    loadFrontDoors(brandId, db),
   ]);
   const region = options.regionCode ? regionFor(options.regionCode, regions) : null;
   const ranking = rankRegion({ items, sales, engagement, frontDoors, overrides, regions, region, policy, now: options.now ?? new Date() });

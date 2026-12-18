@@ -31,9 +31,9 @@ export type RuleInfo = {
 
 export const RULES: Record<RuleId, RuleInfo> = {
   stock_guard: {
-    name: "Broken sizes",
-    when: "Too few sizes or units are in stock online",
-    then: "Held back from the top until stock is back, so no one lands on a style they can't buy",
+    name: "Stock promise",
+    when: "Too few sizes online, a key size out, too few units, or under three weeks of cover",
+    then: "Any push is withdrawn and it is held back from the top until stock is back, so no one lands on a style they can't buy in their size. A front door is flagged to refill first",
     effect: "pull",
     engagement: false,
   },

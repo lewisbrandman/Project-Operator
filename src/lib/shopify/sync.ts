@@ -11,8 +11,12 @@ import { classifyLocation } from "./mappers";
 import { BULK_INVENTORY, BULK_PRODUCTS, LOCATIONS, bulkOrdersSince } from "./queries";
 import type { ShopRecord } from "./tokens";
 
-/** How far back the first sync reads orders: a year plus a season for size curves and grading. */
-const ORDER_HISTORY_WEEKS = 60;
+/**
+ * How far back the first sync reads orders: three years, so the customer-base
+ * audit can set this year beside last and tell new customers from returning
+ * ones. Orders older than 60 days need the read_all_orders scope.
+ */
+const ORDER_HISTORY_WEEKS = 156;
 const POLL_EVERY_MS = 60_000;
 
 async function shopById(shopId: string): Promise<ShopRecord> {

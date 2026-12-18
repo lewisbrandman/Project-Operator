@@ -26,7 +26,7 @@ export const SEGMENTS = ["best", "new", "second_order_due", "active", "at_risk",
 export type Segment = (typeof SEGMENTS)[number];
 
 export const SEGMENT_TEXT: Record<Segment, { name: string; who: string; tone: string }> = {
-  best: { name: "Best customers", who: "The top tenth by predicted value over the next year, still buying", tone: "good" },
+  best: { name: "Best customers", who: "The top tenth by predicted value over the next year, of customers still likely to be buying", tone: "good" },
   new: { name: "New", who: "One order, recent enough that a second is still on its usual way", tone: "" },
   second_order_due: { name: "Due a second order", who: "One order, and past the point where most repeat customers have reordered", tone: "warn" },
   active: { name: "Regulars", who: "Two or more orders and probably still buying", tone: "good" },
@@ -34,25 +34,39 @@ export const SEGMENT_TEXT: Record<Segment, { name: string; who: string; tone: st
   lapsed: { name: "Lapsed", who: "Long past their usual gap, or one order long ago", tone: "bad" },
 };
 
-/** Email lists the marketing tab hands over, each with a random holdout to measure what the list really did. */
+/**
+ * Lists the marketing tab hands over, each with a random holdout to measure
+ * what the list really did. A "send" list is who to message; a "protect" list
+ * is who to leave out of discounts.
+ */
 export const LISTS = {
   second_order: {
     name: "Second order",
-    who: "Customers due a second order",
-    send: "The styles most often bought second after their first, with no discount if they paid full price the first time",
+    who: "One order, past the brand's usual gap to a second, and not yet lapsed",
+    send: "A first message at the median gap and a second at day 60: the styles most often bought next after their first, in their size and in stock. No discount if they paid full price",
     holdoutPct: 10,
+    kind: "send",
+  },
+  protect_full_price: {
+    name: "Protect full price",
+    who: "Two or more orders, 80% or more of their units at full price",
+    send: "Leave them out of markdown emails and cart discounts. Cart reminders carry no discount and clearance isn't sent",
+    holdoutPct: 10,
+    kind: "protect",
   },
   win_back: {
     name: "Win back the valuable",
     who: "Top 30% by value if still active, with under a 50% chance they still are",
     send: "A reason to come back: new arrivals in what they bought before",
     holdoutPct: 15,
+    kind: "send",
   },
   both_channels: {
     name: "Both channels",
     who: "Above-median value, two or more orders, all in one channel, in a region with a store",
     send: "What the other channel offers them, with no discount",
     holdoutPct: 10,
+    kind: "send",
   },
 } as const;
 export type ListId = keyof typeof LISTS;
@@ -106,9 +120,18 @@ export function secondOrderWindows(gapsDays: number[]): Policy & { p50: number |
   const p50 = sorted.length ? quantile(sorted, 0.5) : null;
   const p80 = sorted.length ? quantile(sorted, 0.8) : null;
   const p90 = sorted.length ? quantile(sorted, 0.9) : null;
-  const nudgeDays = Math.round(Math.min(120, Math.max(30, p50 ?? 45)));
+  const nudgeDays = Math.round(Math.min(120, Math.max(14, p50 ?? 45)));
   const lapseDays = Math.round(Math.min(365, Math.max(nudgeDays + 30, p90 ?? 150)));
   return { p50, p80, p90, n: sorted.length, nudgeDays, lapseDays };
+}
+
+/** The Second order rule's timing: a first message at the brand's median gap, a second at day 60, never closer than three weeks apart. */
+export const SECOND_ORDER = { secondMessageDay: 60, minDaysBetween: 21 };
+
+export function secondOrderSchedule(policy: Policy) {
+  const first = policy.nudgeDays;
+  const second = Math.max(SECOND_ORDER.secondMessageDay, first + SECOND_ORDER.minDaysBetween);
+  return { first, second, stop: policy.lapseDays, twoMessages: second < policy.lapseDays };
 }
 
 /** Where a customer stands. "best" is applied afterwards, to the top tenth by predicted value. */
@@ -122,7 +145,7 @@ export function segmentFor(rfm: Pick<Rfm, "x">, alive: number, daysSinceFirst: n
 }
 
 type OrderRow = { id: string; ref: string; created_at: Date; channel: string; region_code: string | null; net: string; deep: boolean };
-type LineRow = { order_id: string; family: string; title: string; product_id: string; units: number; deep: boolean };
+type LineRow = { order_id: string; family: string; title: string; product_id: string; size: string | null; units: number; deep: boolean; full: boolean };
 
 /** Order histories by customer, net of refunds, wholesale and cancellations left out. */
 async function loadOrders(brandId: string, asOf: Date, db?: Queryable) {
@@ -177,6 +200,91 @@ export type ModelNotes = {
 
 export const FRONT_DOOR = { windowDays: 90, shrinkBuyers: 100, minBuyers: 100, lift: 1.2, weakLift: 0.8, weakDeepShare: 0.5, weakFirstTimeShare: 0.4 };
 
+/** Protect full price: customers with two or more orders and 80% or more of their units at full price (95% of the price or more). */
+export const PROTECT = { minOrders: 2, fullPriceShare: 0.8, fullPriceAt: 0.95 };
+
+/** Second order picks: the families most often bought next, from at least this many customers, else the brand's own. */
+export const PICKS = { perFamily: 5, minCustomers: 10 };
+
+/** Order lines for the given orders, with each line's family, size and whether it sold at full price or 30% off or more. */
+async function loadLines(brandId: string, orderIds: string[], db?: Queryable) {
+  const byOrder = new Map<string, LineRow[]>();
+  for (let i = 0; i < orderIds.length; i += 20_000) {
+    const rows = await query<LineRow>(
+      `select l.order_id, lower(btrim(p.title)) as family, p.title, p.id as product_id, v.size, l.net_quantity as units,
+              (v.price > 0 and l.net_amount / l.net_quantity <= v.price * 0.7) as deep,
+              (v.price > 0 and l.net_amount / l.net_quantity >= v.price * $3::numeric) as full
+         from order_lines l join variants v on v.id = l.variant_id join products p on p.id = v.product_id
+        where l.brand_id = $1 and l.order_id = any($2::uuid[]) and l.net_quantity > 0`,
+      [brandId, orderIds.slice(i, i + 20_000), PROTECT.fullPriceAt],
+      db,
+    );
+    for (const l of rows) byOrder.set(l.order_id, [...(byOrder.get(l.order_id) ?? []), l]);
+  }
+  return byOrder;
+}
+
+/** The largest key by units, ties to the first seen. */
+function mostUnits(lines: LineRow[], key: (l: LineRow) => string | null) {
+  const units = new Map<string, number>();
+  for (const l of lines) {
+    const k = key(l);
+    if (k) units.set(k, (units.get(k) ?? 0) + l.units);
+  }
+  let best: string | null = null;
+  for (const [k, u] of units) if (best === null || u > units.get(best)!) best = k;
+  return best;
+}
+
+/** What each customer's first order held, and how much of everything they bought was at full price. */
+export function purchaseMix(h: CustomerHistory, linesByOrder: Map<string, LineRow[]>) {
+  const all = h.days.flatMap((d) => d.orderIds.flatMap((id) => linesByOrder.get(id) ?? []));
+  const first = h.days[0]!.orderIds.flatMap((id) => linesByOrder.get(id) ?? []);
+  const units = all.reduce((s, l) => s + l.units, 0);
+  const full = all.filter((l) => l.full).reduce((s, l) => s + l.units, 0);
+  return {
+    full_price_share: units ? Math.round((full / units) * 10_000) / 10_000 : null,
+    first_full_price: first.length ? first.every((l) => l.full) : null,
+    first_family: mostUnits(first, (l) => l.family),
+    first_size: mostUnits(first, (l) => l.size),
+  };
+}
+
+/**
+ * For each style family a customer can start with, the families its
+ * customers most often bought in their second order. Counted per customer,
+ * among those who placed one.
+ */
+export function secondOrderPicks(histories: CustomerHistory[], linesByOrder: Map<string, LineRow[]>) {
+  const pairs = new Map<string, Map<string, number>>();
+  const starters = new Map<string, number>();
+  const add = (from: string, to: string) => {
+    const m = pairs.get(from) ?? new Map<string, number>();
+    m.set(to, (m.get(to) ?? 0) + 1);
+    pairs.set(from, m);
+  };
+  for (const h of histories) {
+    if (h.days.length < 2) continue;
+    const firsts = new Set(h.days[0]!.orderIds.flatMap((id) => (linesByOrder.get(id) ?? []).map((l) => l.family)));
+    const seconds = new Set(h.days[1]!.orderIds.flatMap((id) => (linesByOrder.get(id) ?? []).map((l) => l.family)));
+    if (!firsts.size || !seconds.size) continue;
+    for (const f of [...firsts, "*"]) {
+      starters.set(f, (starters.get(f) ?? 0) + 1);
+      for (const g of seconds) add(f, g);
+    }
+  }
+  const out: { family: string; rank: number; next_family: string; customers: number; share: number }[] = [];
+  for (const [family, m] of pairs) {
+    const n = starters.get(family) ?? 0;
+    [...m.entries()]
+      .filter(([, c]) => c >= PICKS.minCustomers || family === "*")
+      .sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0]))
+      .slice(0, PICKS.perFamily)
+      .forEach(([next, c], i) => out.push({ family, rank: i + 1, next_family: next, customers: c, share: Math.round((c / n) * 10_000) / 10_000 }));
+  }
+  return out;
+}
+
 /**
  * Fits the models on a brand's orders and writes each customer's value,
  * segment, the front-door score of each style family and the model's notes.
@@ -186,6 +294,7 @@ export async function refreshCustomerValues(brandId: string, asOf = new Date(), 
   const histories = historiesFrom(rows);
   if (histories.length < 50) {
     await query(`delete from customer_values where brand_id = $1`, [brandId], db);
+    await query(`delete from second_order_picks where brand_id = $1`, [brandId], db);
     await query(`delete from style_retention where brand_id = $1`, [brandId], db);
     await query(`delete from ltv_models where brand_id = $1`, [brandId], db);
     return { customers: histories.length, fitted: false as const };
@@ -198,6 +307,8 @@ export async function refreshCustomerValues(brandId: string, asOf = new Date(), 
 
   const gaps = histories.filter((h) => h.days.length > 1).map((h) => (h.days[1]!.day.getTime() - h.days[0]!.day.getTime()) / DAY);
   const windows = secondOrderWindows(gaps);
+
+  const linesByOrder = await loadLines(brandId, histories.flatMap((h) => h.days.flatMap((d) => d.orderIds)), db);
 
   const scored = histories.map((h, i) => {
     const rfm = rfms[i]!;
@@ -223,11 +334,15 @@ export async function refreshCustomerValues(brandId: string, asOf = new Date(), 
       expected_spend_order: round2(perOrder),
       value_52w: round2(orders52 * perOrder),
       segment: segmentFor(rfm, alive, sinceFirst, windows) as Segment,
+      ...purchaseMix(h, linesByOrder),
     };
   });
-  // The best customers: the top tenth by predicted value, among those still likely to be buying.
+  // The best customers: the top tenth by predicted value of the customers still likely to be buying.
   const cut = quantile(
-    scored.map((s) => s.value_52w).sort((p, q) => p - q),
+    scored
+      .filter((s) => s.p_alive >= 0.5)
+      .map((s) => s.value_52w)
+      .sort((p, q) => p - q),
     0.9,
   );
   for (const s of scored) if (cut !== null && s.value_52w >= cut && s.p_alive >= 0.5 && s.value_52w > 0) s.segment = "best";
@@ -236,18 +351,30 @@ export async function refreshCustomerValues(brandId: string, asOf = new Date(), 
   for (let i = 0; i < scored.length; i += 5000) {
     await query(
       `insert into customer_values (brand_id, customer_ref, first_order_at, last_order_at, orders, spend, second_order_at, spend_90d,
-              first_channel, first_region, channels, p_alive, expected_orders_52w, expected_spend_order, value_52w, segment)
+              first_channel, first_region, channels, p_alive, expected_orders_52w, expected_spend_order, value_52w, segment,
+              full_price_share, first_full_price, first_family, first_size)
        select $1, r.customer_ref, r.first_order_at, r.last_order_at, r.orders, r.spend, r.second_order_at, r.spend_90d,
-              r.first_channel, r.first_region, r.channels, r.p_alive, r.expected_orders_52w, r.expected_spend_order, r.value_52w, r.segment
+              r.first_channel, r.first_region, r.channels, r.p_alive, r.expected_orders_52w, r.expected_spend_order, r.value_52w, r.segment,
+              r.full_price_share, r.first_full_price, r.first_family, r.first_size
          from jsonb_to_recordset($2::jsonb) as r(customer_ref text, first_order_at timestamptz, last_order_at timestamptz, orders int,
               spend numeric, second_order_at timestamptz, spend_90d numeric, first_channel text, first_region text, channels text[],
-              p_alive numeric, expected_orders_52w numeric, expected_spend_order numeric, value_52w numeric, segment text)`,
+              p_alive numeric, expected_orders_52w numeric, expected_spend_order numeric, value_52w numeric, segment text,
+              full_price_share numeric, first_full_price boolean, first_family text, first_size text)`,
       [brandId, JSON.stringify(scored.slice(i, i + 5000))],
       db,
     );
   }
 
-  const families = await scoreFrontDoors(brandId, histories, scored, asOf, db);
+  const families = await scoreFrontDoors(brandId, histories, scored, linesByOrder, asOf, db);
+  const picks = secondOrderPicks(histories, linesByOrder);
+  await query(`delete from second_order_picks where brand_id = $1`, [brandId], db);
+  await query(
+    `insert into second_order_picks (brand_id, family, rank, next_family, customers, share)
+     select $1, r.family, r.rank, r.next_family, r.customers, r.share
+       from jsonb_to_recordset($2::jsonb) as r(family text, rank int, next_family text, customers int, share numeric)`,
+    [brandId, JSON.stringify(picks)],
+    db,
+  );
 
   const coverage = await queryOne<{ pos: number; pos_with: number; online: number; online_with: number }>(
     `select count(*) filter (where channel = 'pos')::int as pos,
@@ -313,27 +440,12 @@ async function scoreFrontDoors(
   brandId: string,
   histories: CustomerHistory[],
   scored: { customer_ref: string; value_52w: number }[],
+  linesByOrder: Map<string, LineRow[]>,
   asOf: Date,
   db?: Queryable,
 ) {
   const windowMs = FRONT_DOOR.windowDays * DAY;
   const valueOf = new Map(scored.map((s) => [s.customer_ref, s.value_52w]));
-  const orderIds = histories.flatMap((h) => h.days.flatMap((d) => d.orderIds));
-  const lines: LineRow[] = [];
-  for (let i = 0; i < orderIds.length; i += 20_000) {
-    lines.push(
-      ...(await query<LineRow>(
-        `select l.order_id, lower(btrim(p.title)) as family, p.title, p.id as product_id, l.net_quantity as units,
-                (v.price > 0 and l.net_quantity > 0 and l.net_amount / l.net_quantity <= v.price * 0.7) as deep
-           from order_lines l join variants v on v.id = l.variant_id join products p on p.id = v.product_id
-          where l.brand_id = $1 and l.order_id = any($2::uuid[]) and l.net_quantity > 0`,
-        [brandId, orderIds.slice(i, i + 20_000)],
-        db,
-      )),
-    );
-  }
-  const linesByOrder = new Map<string, LineRow[]>();
-  for (const l of lines) linesByOrder.set(l.order_id, [...(linesByOrder.get(l.order_id) ?? []), l]);
 
   type Buyer = { ref: string; stratum: string; returned: boolean; families: Map<string, { deep: boolean }>; store: boolean };
   const buyers: Buyer[] = [];

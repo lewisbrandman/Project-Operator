@@ -299,3 +299,14 @@ tr.gap-row td { color: var(--text-3); font-size: 13px; text-align: center; paddi
 details.more { margin-top: 12px; }
 details.more > summary { cursor: pointer; color: var(--text-2); font-size: 13px; padding: 6px 0; }
 details.more[open] > summary { margin-bottom: 10px; }
+.chart .mark-line { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 4; }
+.chart-legend.wrap { flex-wrap: wrap; row-gap: 6px; }
+.decile-bar { display: block; height: 10px; border-radius: 0 4px 4px 0; background: #338ced; min-width: 2px; }
+.bar-cell { width: 38%; }
+.with-bar { display: flex; align-items: center; gap: 10px; }
+tr.sub-row td { padding-top: 6px; padding-bottom: 6px; font-size: 13.5px; }
+tr.sub-row td:first-child { padding-left: 28px; }
+tr.total-row td { border-top: 1px solid var(--line-strong); }
+.chart-row { gap: 16px; align-items: stretch; }
+td.picks { white-space: normal; }
+td.picks .pick { display: inline-block; margin: 2px 16px 2px 0; white-space: nowrap; }

@@ -130,6 +130,26 @@ describe("rules", () => {
     expect(run({ ...DEFAULT_RULES, stock_guard: false })).toMatchObject({ block: "ranked", rule: null });
   });
 
+  it("keeps the stock promise: a key size out or under three weeks of cover holds a style back, and a front door is flagged to refill first", () => {
+    const items = [
+      item("key-out", { keySizesOut: ["M"] }),
+      item("low-cover", { unitsTotal: 25, weeklyUnits: 10 }),
+      item("door-out", { productId: "p-door-out", keySizesOut: ["L", "XL"] }),
+      ...plain.map((k) => item(k)),
+    ];
+    const frontDoors = { lifts: new Map([["p-door-out", 1.4]]), returningShare: new Map([["CA-ON", 0.3]]) };
+    const run = (policy: Partial<MerchPolicy> = {}) =>
+      rankRegion({ items, sales: [...SALES, sale("key-out", "CA-ON", 2)], overrides: [], regions: REGIONS, region: ON, policy: { ...DEFAULT_MERCH_POLICY, ...policy }, now: NOW, frontDoors });
+    const r = run();
+    // A fresh sale would put it at the top, but not with a key size missing.
+    expect(find(r, "key-out")).toMatchObject({ block: "pulled", rule: "stock_guard", reason: "Held back: key size M out online" });
+    expect(find(r, "key-out").flags).toContain("Sold in Ontario 2 h ago, held back: key size M out online");
+    expect(find(r, "low-cover").reason).toBe("Held back: 2 weeks of cover left");
+    expect(find(r, "door-out").reason).toMatch(/^Held back: key sizes L, XL out online\. Its first-time buyers come back more than most, so refill it first$/);
+    expect(find(r, "door-out").flags).toContain("Front door: refill it first");
+    expect(find(run({ promiseCoverWeeks: 0 }), "low-cover").block).not.toBe("pulled");
+  });
+
   it("pushes a front door only when switched on, in a region winning new customers, with its sizes in stock", () => {
     const items = [item("door"), item("door-thin", { productId: "p-door-thin", sizesOnline: 3 }), ...plain.map((k) => item(k))];
     const frontDoors = { lifts: new Map([["p-door", 1.41], ["p-door-thin", 1.5]]), returningShare: new Map([["CA-ON", 0.3], ["US-NY", 0.7]]) };
