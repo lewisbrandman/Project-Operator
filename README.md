@@ -48,6 +48,13 @@ npm run jobs:work                    # in a second terminal: runs background job
 
 Sign in as `demo@operator.test` with the password the seed printed. Then go to **Allocation → Run replenishment**.
 
+To demo on a real brand's range, build a catalog from its public Shopify feed and seed on it. Only the products, colours, sizes, prices and photos are real; sales, stock, stores, suppliers and orders are still made up.
+
+```bash
+npx tsx scripts/catalog.ts --store www.psychobunny.com --out db/demo/psycho-bunny.json   # already saved in the repo
+npm run db:seed-demo -- --catalog db/demo/psycho-bunny.json --brand "Psycho Bunny (demo numbers)"
+```
+
 To create your own brand and owner login:
 
 ```bash

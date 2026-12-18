@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { LocalTime } from "@/components/LocalTime";
-import { ProductArt } from "@/components/ProductArt";
+import { ProductArt, Thumb } from "@/components/ProductArt";
 import { requireSession } from "@/lib/auth";
 import { queryOne } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -165,8 +165,8 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
             <div className="panel feed">
               {sales.length === 0 && <div className="empty">No retail or online sales {region ? `in ${region.name} ` : ""}in 7 days.</div>}
               {sales.map((s, i) => (
-                <div className="feed-row" key={i}>
-                  <span className={`dot ${now.getTime() - s.at.getTime() < 3_600_000 ? "good" : ""}`} />
+                <div className="feed-row with-thumb" key={i}>
+                  <Thumb title={s.title} color={s.color} imageUrl={s.imageUrl} />
                   <div>
                     <div>
                       {s.title}
@@ -178,6 +178,7 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
                       </span>
                     </div>
                     <div className="label">
+                      <span className={`dot ${now.getTime() - s.at.getTime() < 3_600_000 ? "good" : ""}`} />
                       {s.where} · {ago(s.at, now)}
                     </div>
                   </div>
@@ -263,7 +264,7 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
             </span>
           </div>
           <div className="panel table-wrap">
-            <table>
+            <table className="ranking">
               <thead>
                 <tr>
                   <th className="right">#</th>
@@ -339,11 +340,16 @@ function Row({ r, regionCode, regional }: { r: RankedItem; regionCode: string | 
   return (
     <tr className={r.block === "hidden" ? "row-hidden" : ""}>
       <td className="right muted">{r.position || "—"}</td>
-      <td className="nowrap">
-        <div>{r.item.title}</div>
-        <div className="muted small-text">
-          {r.item.color || "One colour"}
-          {r.item.category ? ` · ${r.item.category}` : ""}
+      <td className="style-cell">
+        <div className="with-thumb top">
+          <Thumb title={r.item.title} color={r.item.color} category={r.item.category} imageUrl={r.item.imageUrl} />
+          <div>
+            <div>{r.item.title}</div>
+            <div className="muted small-text">
+              {r.item.color || "One colour"}
+              {r.item.category ? ` · ${r.item.category}` : ""}
+            </div>
+          </div>
         </div>
       </td>
       <td title={c.tip} className="call-cell">

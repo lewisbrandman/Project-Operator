@@ -1,6 +1,7 @@
 import { requireSession } from "@/lib/auth";
 import { coverStatus, fmt1, fmtDelta, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
 import { categoryTable, channelWeeks, topStyles } from "@/lib/trading/queries";
+import { Thumb } from "@/components/ProductArt";
 
 const CHANNEL_NAMES: Record<string, string> = { pos: "Stores", online: "Online", wholesale: "Wholesale" };
 
@@ -104,7 +105,7 @@ export default async function TradingPage() {
           </span>
         </div>
         <div className="panel table-wrap">
-          <table>
+          <table className="middle">
             <thead>
               <tr>
                 <th>Style and colour</th>
@@ -118,7 +119,12 @@ export default async function TradingPage() {
             <tbody>
               {styles.map((s) => (
                 <tr key={s.label}>
-                  <td>{s.label}</td>
+                  <td>
+                    <div className="with-thumb">
+                      <Thumb title={s.title} color={s.color} category={s.category} imageUrl={s.imageUrl} />
+                      <span>{s.label}</span>
+                    </div>
+                  </td>
                   <td className="muted">{s.category}</td>
                   <td className="right">{fmtInt(s.units)}</td>
                   <td className="right">{fmtMoney(s.sales)}</td>

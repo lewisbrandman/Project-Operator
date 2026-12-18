@@ -23,17 +23,39 @@ function isLight(hex: string) {
 }
 
 const SHAPES: [RegExp, string][] = [
-  [/short|trunk|pant|jean|chino/i, "M27 22h46l5 58H56l-6-34-6 34H22z"],
+  [/short|trunk|pant|jean|chino|swim|jogger/i, "M27 22h46l5 58H56l-6-34-6 34H22z"],
   [/jacket|vest|coat|outer|parka|quilt/i, "M36 14l14 6 14-6 10 6 12 50-9 3-9-30v51H32V43l-9 30-9-3 12-50z M50 20v66"],
-  [/hood|sweat|zip|crew|knit|sweater|fleece/i, "M35 16l15 5 15-5 9 5 12 50-9 3-10-32v48H33V42l-10 32-9-3 12-50z M42 17q8 12 16 0"],
+  [/hood|sweat|zip|crew|knit|sweater|fleece|cardigan/i, "M35 16l15 5 15-5 9 5 12 50-9 3-10-32v48H33V42l-10 32-9-3 12-50z M42 17q8 12 16 0"],
   [/polo/i, "M33 18l11-5 6 9 6-9 11 5 14 17-11 7-5-6v48H35V36l-5 6-11-7z M44 13l6 15 6-15"],
   [/./, "M33 18l11-5q6 8 12 0l11 5 14 17-11 7-5-6v48H35V36l-5 6-11-7z"],
 ];
 
+/** Shopify's image CDN resizes on request; ask for what the card needs. */
+export function sizedImage(url: string, width: number) {
+  if (!/cdn\.shopify\.com|\/cdn\/shop\//.test(url)) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}width=${width}`;
+}
+
+/** A small square picture of the product for tables and feeds. */
+export function Thumb({ title, color, category, imageUrl }: { title: string; color: string | null; category?: string | null; imageUrl: string | null }) {
+  return (
+    <span className="thumb" aria-hidden>
+      {imageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={sizedImage(imageUrl, 120)} alt="" loading="lazy" />
+      ) : (
+        <svg viewBox="0 0 100 100">
+          <path d={SHAPES.find(([re]) => re.test(`${title} ${category ?? ""}`))![1]} fill={swatch(color || "navy")} />
+        </svg>
+      )}
+    </span>
+  );
+}
+
 export function ProductArt({ title, category, color, imageUrl }: { title: string; category: string | null; color: string; imageUrl: string | null }) {
   if (imageUrl) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img className="art" src={imageUrl} alt={`${title}${color ? `, ${color}` : ""}`} loading="lazy" />;
+    return <img className="art" src={sizedImage(imageUrl, 600)} alt={`${title}${color ? `, ${color}` : ""}`} loading="lazy" />;
   }
   const fill = swatch(color || "navy");
   const light = isLight(fill);

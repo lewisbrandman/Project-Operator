@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Thumb } from "@/components/ProductArt";
 import { requireSession } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { fmt1, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
@@ -70,7 +71,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
           <h1 className="display">{supplier.name}</h1>
           <p className="subtitle">
             {place} · {supplier.kind}
-            {supplier.status !== "active" && <span className="tag warn">{supplier.status}</span>}
+            {supplier.status !== "active" && <span className="tag warn" style={{ marginLeft: 10 }}>{supplier.status}</span>}
           </p>
           <p className="terms">
             Lead time {supplier.leadTimeDays} days · {supplier.depositPct}% deposit when placed, balance {supplier.balanceDays} days after shipping ·{" "}
@@ -198,7 +199,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
             <span className="label">Last four weeks, all channels</span>
           </div>
           <div className="panel table-wrap">
-            <table>
+            <table className="middle">
               <thead>
                 <tr>
                   <th>Style</th>
@@ -220,8 +221,13 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
                 {styles.map((s) => (
                   <tr key={s.productId}>
                     <td>
-                      {s.title}
-                      <div className="muted small-text">{s.colours}</div>
+                      <div className="with-thumb">
+                        <Thumb title={s.title} color={s.colours.split(", ")[0] ?? null} category={s.category} imageUrl={s.imageUrl} />
+                        <div>
+                          {s.title}
+                          <div className="muted small-text">{s.colours}</div>
+                        </div>
+                      </div>
                     </td>
                     <td className="right">{fmtInt(s.units4w)}</td>
                     <td className="right">{fmtInt(s.stockUnits)}</td>

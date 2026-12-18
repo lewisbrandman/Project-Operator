@@ -4,14 +4,22 @@ import { requireSession } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import { fmt1, fmtDate, fmtInt } from "@/lib/format";
 import { approve, discard, saveLine } from "../actions";
+import { Thumb } from "@/components/ProductArt";
 
 const PAGE_SIZE = 150;
+
+// Sizes in wearing order (XS before S before M), then anything else alphabetically.
+const SIZE_ORDER = "array_position(array['XXS','XS','S','M','L','XL','XXL','2XL','XXXL','3XL'], upper(v.size)), v.size";
 
 type Line = {
   id: string;
   store: string;
   grade: string | null;
   option: string;
+  title: string;
+  color: string | null;
+  category: string | null;
+  image_url: string | null;
   size: string;
   sku: string | null;
   source: string;
@@ -67,10 +75,11 @@ export default async function RunPage({
   // Groups with the most exceptions come first, and within a group, its exceptions.
   const orderBy =
     group === "store"
-      ? "count(*) filter (where cardinality(al.flags) > 0) over (partition by al.to_location_id) desc, lt.name, cardinality(al.flags) > 0 desc, p.title, v.color, v.size"
-      : "count(*) filter (where cardinality(al.flags) > 0) over (partition by v.product_id, v.color) desc, p.title, v.color, cardinality(al.flags) > 0 desc, lt.name, v.size";
+      ? `count(*) filter (where cardinality(al.flags) > 0) over (partition by al.to_location_id) desc, lt.name, cardinality(al.flags) > 0 desc, p.title, v.color, ${SIZE_ORDER}`
+      : `count(*) filter (where cardinality(al.flags) > 0) over (partition by v.product_id, v.color) desc, p.title, v.color, cardinality(al.flags) > 0 desc, lt.name, ${SIZE_ORDER}`;
   const lines = await query<Line>(
     `select al.id, lt.name as store, lt.grade, case when v.color is null then p.title else p.title || ' / ' || v.color end as option,
+            p.title, v.color, coalesce(p.category, p.product_type) as category, p.image_url,
             coalesce(v.size, 'One size') as size, v.sku, lf.name as source, al.proposed_qty, al.approved_qty, al.status,
             al.reason, al.flags, al.metrics, al.edit_reason
        from allocation_lines al
@@ -250,7 +259,14 @@ export default async function RunPage({
                   rows.push(
                     <tr className="group-row" key={`g-${l.id}`}>
                       <td colSpan={8}>
-                        {groupKey}
+                        {group === "store" ? (
+                          groupKey
+                        ) : (
+                          <div className="with-thumb">
+                            <Thumb title={l.title} color={l.color} category={l.category} imageUrl={l.image_url} />
+                            <span>{groupKey}</span>
+                          </div>
+                        )}
                         {group === "store" && l.grade ? <span className="tag" style={{ marginLeft: 10 }}>Grade {l.grade}</span> : null}
                       </td>
                     </tr>,

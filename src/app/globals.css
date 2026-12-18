@@ -257,3 +257,15 @@ td div.tag { margin: 6px 0 0; }
 .mini-form input.reason-input { width: 150px; }
 .money-bar { height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; margin-top: 6px; }
 .money-bar span { display: block; height: 100%; background: #c9d4e5; border-radius: 4px; }
+
+/* --- Product thumbnails ---------------------------------------------------------- */
+.thumb { flex: none; width: 44px; height: 55px; border-radius: 8px; overflow: hidden; background: #eef0f3; display: inline-block; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb svg { width: 100%; height: 100%; display: block; background: #0e2444; padding: 6px; }
+.with-thumb { display: flex; gap: 12px; align-items: center; }
+.feed-row.with-thumb, .activity-row.with-thumb { display: flex; }
+.with-thumb.top { align-items: flex-start; }
+td.style-cell { min-width: 250px; }
+table.middle td { vertical-align: middle; }
+table.ranking .reason { max-width: 30ch; }
+.card-art img.art { background: #eef0f3; }

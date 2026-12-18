@@ -182,6 +182,7 @@ export async function purchaseOrders(brandId: string, options: { supplierId?: st
 export type SupplierStyle = {
   productId: string;
   title: string;
+  imageUrl: string | null;
   category: string | null;
   colours: string;
   units4w: number;
@@ -192,8 +193,8 @@ export type SupplierStyle = {
 };
 
 export async function supplierStyles(brandId: string, supplierId: string, db?: Queryable): Promise<SupplierStyle[]> {
-  const rows = await query<{ id: string; title: string; category: string | null; colours: string; units4w: number; sales4w: number; cogs4w: number; stock: number; on_order: number }>(
-    `select pr.id, pr.title, pr.category, string_agg(distinct coalesce(v.color, 'One colour'), ', ') as colours,
+  const rows = await query<{ id: string; title: string; image_url: string | null; category: string | null; colours: string; units4w: number; sales4w: number; cogs4w: number; stock: number; on_order: number }>(
+    `select pr.id, pr.title, pr.image_url, pr.category, string_agg(distinct coalesce(v.color, 'One colour'), ', ') as colours,
             coalesce(sum(s.units), 0)::int as units4w, coalesce(sum(s.sales), 0)::float8 as sales4w,
             coalesce(sum(s.units * coalesce(v.unit_cost, 0)), 0)::float8 as cogs4w,
             coalesce(sum(st.units), 0)::int as stock, coalesce(sum(oo.units), 0)::int as on_order
@@ -217,6 +218,7 @@ export async function supplierStyles(brandId: string, supplierId: string, db?: Q
   return rows.map((r) => ({
     productId: r.id,
     title: r.title,
+    imageUrl: r.image_url,
     category: r.category,
     colours: r.colours,
     units4w: r.units4w,

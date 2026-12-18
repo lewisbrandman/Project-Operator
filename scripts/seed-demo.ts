@@ -4,15 +4,23 @@ import { hashPassword, randomToken } from "../src/lib/crypto";
 import { ensureRegions } from "../src/lib/merch/load";
 
 /**
- * Seeds a fictional demo brand with 26 weeks of store and online sales, stock
- * with real stockouts, weekly snapshots and a few new drops, so every screen
- * has something to show before Shopify is connected. Safe to re-run: it
- * replaces the previous demo brand.
+ * Seeds a demo brand with 26 weeks of store and online sales, stock with real
+ * stockouts, weekly snapshots, new drops, wholesale and suppliers, so every
+ * screen has something to show before Shopify is connected. Safe to re-run:
+ * it replaces the demo user's previous demo brand.
+ *
+ * With --catalog, the products are a real brand's (see scripts/catalog.ts);
+ * the sales, stock, stores and suppliers are still made up.
  *
  *   npm run db:seed-demo -- [--email demo@operator.test]
+ *   npm run db:seed-demo -- --catalog db/demo/psycho-bunny.json --brand "Psycho Bunny (demo numbers)"
  */
+import { readFileSync } from "node:fs";
+import type { CatalogItem } from "./catalog";
 
-const BRAND = "Harbour & Pine (demo)";
+const arg = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
+const catalog: CatalogItem[] | null = arg("--catalog") ? JSON.parse(readFileSync(arg("--catalog")!, "utf8")) : null;
+const BRAND = arg("--brand") ?? "Harbour & Pine (demo)";
 const WEEKS = 26;
 
 // Deterministic randomness so the demo looks the same on every machine.
@@ -76,7 +84,11 @@ async function insertJson(sql: string, rows: unknown[], extra: unknown[] = []) {
 async function main() {
   const email = (process.argv.includes("--email") ? process.argv[process.argv.indexOf("--email") + 1]! : "demo@operator.test").toLowerCase();
 
-  await query(`delete from brands where name = $1 and is_demo`, [BRAND]);
+  await query(
+    `delete from brands b where b.is_demo and (b.name = $1 or b.id in (
+       select m.brand_id from memberships m join users u on u.id = m.user_id where u.email = $2))`,
+    [BRAND, email],
+  );
   const brand = (await queryOne<{ id: string }>(`insert into brands (name, is_demo) values ($1, true) returning id`, [BRAND]))!;
   const brandId = brand.id;
 
@@ -103,34 +115,33 @@ async function main() {
     return null;
   };
 
-  // Products and variants. The last style of each category is a new drop with no store history.
-  type V = { id: string; size: string; share: number; price: number; popularity: number; isNew: boolean; productId: string; colour: string; situation: string | null; sizeIndex: number };
+  // Products and variants: from a real catalog when one is given, else the made-up range.
+  // New drops have no store history yet.
+  type V = { id: string; size: string; share: number; price: number; popularity: number; isNew: boolean; productId: string; colour: string; situation: string | null; core: boolean };
   const variants: V[] = [];
   let skuCounter = 1000;
-  for (const cat of CATEGORIES) {
-    for (const [si, style] of cat.styles.entries()) {
-      const isNew = si === cat.styles.length - 1;
-      const launched = new Date(Date.now() - (isNew ? 3 + Math.floor(rand() * 10) : 160 + Math.floor(rand() * 60)) * 86400000);
-      const product = (await queryOne<{ id: string }>(
-        `insert into products (brand_id, title, handle, product_type, category, status, season, tags, created_at_shopify)
-         values ($1, $2, $3, $4, $4, 'ACTIVE', $5, $6, $7) returning id`,
-        [brandId, style, slug(style), cat.name, isNew ? "SS27" : "FW26", isNew ? ["SS27", "new"] : ["FW26"], launched],
-      ))!;
-      const colours = [...COLOURS].sort(() => rand() - 0.5).slice(0, 2 + Math.floor(rand() * 2));
-      for (const colour of colours) {
-        // A few colours are overbought (stock to clear) or broken online (sizes missing in the warehouse).
-        const roll = isNew ? 1 : rand();
-        const situation = roll < 0.1 ? "broken" : roll < 0.2 ? "heavy" : null;
-        const popularity = situation === "heavy" ? 0.15 + rand() * 0.15 : 0.25 + rand() * 1.1;
-        for (const [i, size] of cat.sizes.entries()) {
-          skuCounter += 1;
-          const row = await queryOne<{ id: string }>(
-            `insert into variants (brand_id, product_id, sku, title, color, size, price, unit_cost)
-             values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-            [brandId, product.id, `HP-${skuCounter}`, `${colour} / ${size}`, colour, size, cat.price, Math.round(cat.price * 0.32)],
-          );
-          variants.push({ id: row!.id, size, share: cat.curve[i]!, price: cat.price, popularity, isNew, productId: product.id, colour, situation, sizeIndex: i });
-        }
+  for (const spec of productSpecs(catalog)) {
+    const product = (await queryOne<{ id: string }>(
+      `insert into products (brand_id, title, handle, product_type, category, status, season, tags, created_at_shopify, image_url)
+       values ($1, $2, $3, $4, $4, 'ACTIVE', $5, $6, $7, $8) returning id`,
+      [brandId, spec.title, spec.handle, spec.category, spec.isNew ? "SS27" : "FW26", spec.isNew ? ["SS27", "new"] : ["FW26"], spec.launched, spec.imageUrl],
+    ))!;
+    const shares = spec.shares ?? sizeShares(spec.sizes);
+    // The two biggest sizes are the core a broken colour keeps.
+    const coreSizes = new Set([...shares.keys()].sort((a, b) => shares[b]! - shares[a]!).slice(0, 2));
+    for (const colour of spec.colours) {
+      // A few colours are overbought (stock to clear) or broken online (sizes missing in the warehouse).
+      const roll = spec.isNew ? 1 : rand();
+      const situation = roll < 0.1 ? "broken" : roll < 0.2 ? "heavy" : null;
+      const popularity = situation === "heavy" ? 0.15 + rand() * 0.15 : 0.25 + rand() * 1.1;
+      for (const [i, size] of spec.sizes.entries()) {
+        skuCounter += 1;
+        const row = await queryOne<{ id: string }>(
+          `insert into variants (brand_id, product_id, sku, title, color, size, price, unit_cost)
+           values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+          [brandId, product.id, spec.skuPrefix ? `${spec.skuPrefix}-${size}` : `HP-${skuCounter}`, `${colour} / ${size}`, colour, size, spec.price, Math.round(spec.price * 0.32)],
+        );
+        variants.push({ id: row!.id, size, share: shares[i]!, price: spec.price, popularity, isNew: spec.isNew, productId: product.id, colour, situation, core: coreSizes.has(i) });
       }
     }
   }
@@ -194,7 +205,7 @@ async function main() {
     }
     let wh = Math.round(v.popularity * v.share * 420 * (0.3 + rand())) + (rand() < 0.1 ? 0 : 4);
     if (v.situation === "heavy") wh = Math.round(wh * 6 + 60);
-    if (v.situation === "broken" && v.sizeIndex !== 1 && v.sizeIndex !== 2) wh = 0;
+    if (v.situation === "broken" && !v.core) wh = 0;
     if (wh === 0) warehouseOut += 1;
     levels.push({ variant_id: v.id, location_id: warehouse, available: wh, on_hand: wh, incoming: 0 });
   }
@@ -303,9 +314,9 @@ async function main() {
   const supplierCount = await seedSuppliers(brandId, variants, now);
 
   const regions = await ensureRegions(brandId);
-  // A merchandiser's call to show: the newest outerwear drop pinned everywhere.
+  // A merchandiser's call to show: the newest drop pinned everywhere.
   const pinned = await queryOne<{ id: string }>(
-    `select p.id from products p where p.brand_id = $1 and p.category = 'Outerwear' and 'new' = any(p.tags) limit 1`,
+    `select p.id from products p where p.brand_id = $1 and 'new' = any(p.tags) order by p.created_at_shopify desc, p.title limit 1`,
     [brandId],
   );
   if (pinned) {
@@ -345,9 +356,9 @@ async function seedSuppliers(
 ) {
   const SUPPLIERS = [
     { name: "Andes Pima Knitters", country: "PE", city: "Lima", categories: ["Tees", "Polos"], lead: 105, deposit: 30, balance: 30, currency: "USD", incoterm: "FOB", moq: 300, lateness: 0.15 },
-    { name: "Douro Jersey Works", country: "PT", city: "Porto", categories: ["Sweatshirts"], lead: 75, deposit: 40, balance: 45, currency: "EUR", incoterm: "FOB", moq: 200, lateness: 0.1 },
-    { name: "Meghna Woven", country: "BD", city: "Dhaka", categories: ["Shorts"], lead: 120, deposit: 20, balance: 60, currency: "USD", incoterm: "FOB", moq: 500, lateness: 0.6 },
-    { name: "Harbourline Outerwear", country: "VN", city: "Ho Chi Minh City", categories: ["Outerwear"], lead: 140, deposit: 30, balance: 30, currency: "USD", incoterm: "FOB", moq: 250, lateness: 0.25 },
+    { name: "Douro Jersey Works", country: "PT", city: "Porto", categories: ["Sweatshirts", "Fleece", "Sweaters"], lead: 75, deposit: 40, balance: 45, currency: "EUR", incoterm: "FOB", moq: 200, lateness: 0.1 },
+    { name: "Meghna Woven", country: "BD", city: "Dhaka", categories: ["Shorts", "Pants", "Shirts"], lead: 120, deposit: 20, balance: 60, currency: "USD", incoterm: "FOB", moq: 500, lateness: 0.6 },
+    { name: "Harbourline Outerwear", country: "VN", city: "Ho Chi Minh City", categories: ["Outerwear", "Swim"], lead: 140, deposit: 30, balance: 30, currency: "USD", incoterm: "FOB", moq: 250, lateness: 0.25 },
     { name: "Bosphorus Trims", country: "TR", city: "Istanbul", categories: [], lead: 45, deposit: 50, balance: 30, currency: "EUR", incoterm: "DAP", moq: 1000, lateness: 0 },
   ];
   const DELAYS = ["Fabric late from the mill", "Dye lot rejected, re-dyeing", "Port congestion", "Factory holiday", "Trims arrived late"];
@@ -458,4 +469,65 @@ function splitShares(total: number, shares: number[]) {
   let left = total - parts.reduce((a, b) => a + b, 0);
   for (let i = 0; left > 0; i = (i + 1) % parts.length, left--) parts[i]! += 1;
   return parts;
+}
+
+type ProductSpec = {
+  title: string;
+  handle: string;
+  category: string;
+  isNew: boolean;
+  launched: Date;
+  imageUrl: string | null;
+  colours: string[];
+  sizes: string[];
+  shares?: number[];
+  price: number;
+  skuPrefix: string | null;
+};
+
+/** One product per colourway from a real catalog, or the made-up range with two or three colours a style. */
+function productSpecs(items: CatalogItem[] | null): ProductSpec[] {
+  const daysAgo = (min: number, spread: number) => new Date(Date.now() - (min + Math.floor(rand() * spread)) * 86400000);
+  if (items) {
+    return items.map((item) => ({
+      title: item.title,
+      handle: item.handle,
+      category: item.category,
+      isNew: item.isNew,
+      launched: item.isNew ? daysAgo(3, 10) : daysAgo(160, 60),
+      imageUrl: item.imageUrl,
+      colours: [item.colour],
+      sizes: item.sizes,
+      price: item.price,
+      skuPrefix: item.styleCode ? `${item.styleCode}-${item.colour.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase()}` : null,
+    }));
+  }
+  return CATEGORIES.flatMap((cat) =>
+    cat.styles.map((style, si) => {
+      const isNew = si === cat.styles.length - 1;
+      return {
+        title: style,
+        handle: slug(style),
+        category: cat.name,
+        isNew,
+        launched: isNew ? daysAgo(3, 10) : daysAgo(160, 60),
+        imageUrl: null,
+        colours: [...COLOURS].sort(() => rand() - 0.5).slice(0, 2 + Math.floor(rand() * 2)),
+        sizes: cat.sizes,
+        shares: cat.curve,
+        price: cat.price,
+        skuPrefix: null,
+      };
+    }),
+  );
+}
+
+/** How a size run usually sells: most in M and L, little at the ends. */
+function sizeShares(sizes: string[]): number[] {
+  const known: Record<string, number> = { XXS: 0.02, XS: 0.06, S: 0.15, M: 0.28, L: 0.27, XL: 0.14, XXL: 0.06, XXXL: 0.02 };
+  const raw = sizes.every((s) => s in known)
+    ? sizes.map((s) => known[s]!)
+    : sizes.map((_, i) => Math.exp(-(((i - (sizes.length - 1) / 2) / Math.max(1, sizes.length / 3)) ** 2)));
+  const sum = raw.reduce((a, b) => a + b, 0);
+  return raw.map((r) => r / sum);
 }

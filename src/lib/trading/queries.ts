@@ -84,10 +84,10 @@ export async function categoryTable(brandId: string): Promise<CategoryRow[]> {
   });
 }
 
-export type StyleRow = { label: string; category: string; units: number; sales: number; stock: number; coverWeeks: number | null };
+export type StyleRow = { label: string; title: string; color: string; imageUrl: string | null; category: string; units: number; sales: number; stock: number; coverWeeks: number | null };
 
 export async function topStyles(brandId: string, limit = 12): Promise<StyleRow[]> {
-  const rows = await query<{ label: string; category: string; units: string; sales: string; units4w: string; stock: string }>(
+  const rows = await query<{ label: string; title: string; color: string; image_url: string | null; category: string; units: string; sales: string; units4w: string; stock: string }>(
     `with sold as (
        select v.product_id, coalesce(v.color, '') as color,
               sum(ol.net_quantity) filter (where o.created_at >= date_trunc('week', now()) - interval '1 week') as units,
@@ -104,7 +104,7 @@ export async function topStyles(brandId: string, limit = 12): Promise<StyleRow[]
         where il.brand_id = $1
         group by 1, 2
      )
-     select case when s.color = '' then p.title else p.title || ' / ' || s.color end as label,
+     select case when s.color = '' then p.title else p.title || ' / ' || s.color end as label, p.title, s.color, p.image_url,
             coalesce(p.category, p.product_type, 'Uncategorised') as category,
             coalesce(s.units, 0)::text as units, coalesce(s.sales, 0)::text as sales,
             s.units4w::text as units4w, coalesce(k.stock, 0)::text as stock
@@ -120,6 +120,9 @@ export async function topStyles(brandId: string, limit = 12): Promise<StyleRow[]
     const stock = Number(r.stock);
     return {
       label: r.label,
+      title: r.title,
+      color: r.color,
+      imageUrl: r.image_url,
       category: r.category,
       units: Number(r.units),
       sales: Number(r.sales),
