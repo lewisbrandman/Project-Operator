@@ -5,7 +5,7 @@ import { ProductArt, Thumb } from "@/components/ProductArt";
 import { requireSession } from "@/lib/auth";
 import { queryOne } from "@/lib/db";
 import { env } from "@/lib/env";
-import { fmt1, fmtInt, fmtMoney } from "@/lib/format";
+import { fmt1, fmtInt, fmtMoney, fmtCover } from "@/lib/format";
 import { pct, SIGNAL_TEXT } from "@/lib/merch/engagement";
 import { engagementSources, ensureRegions, loadCategories, rankForBrand, recentSales } from "@/lib/merch/load";
 import { ago, railFrom } from "@/lib/merch/rank";
@@ -509,7 +509,7 @@ function Row({ r, regionCode, regional, minViews }: { r: RankedItem; regionCode:
         {r.item.sizesOnline}/{r.item.sizesTotal}
         <div className="muted small-text">{fmtInt(r.item.unitsOnline)} units</div>
       </td>
-      <td className="right nowrap">{r.coverWeeks === null ? <span className="muted">No sales</span> : `${fmt1(r.coverWeeks)} wk`}</td>
+      <td className="right nowrap">{r.coverWeeks === null ? <span className="muted">No sales</span> : fmtCover(r.coverWeeks)}</td>
       <td>
         <div className="reason">{r.reason}</div>
         {r.flags.map((f) => (

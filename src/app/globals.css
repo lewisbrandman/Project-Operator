@@ -216,8 +216,8 @@ td div.tag { margin: 6px 0 0; }
 .row-hidden td { opacity: 0.5; }
 
 @media (max-width: 1100px) {
-  .merch-row { grid-template-columns: 1fr; }
-  .merch-row .feed { grid-template-columns: 1fr; }
+  .merch-row { grid-template-columns: minmax(0, 1fr); }
+  .merch-row .feed { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* --- Charts --------------------------------------------------------------------- */
@@ -234,7 +234,7 @@ td div.tag { margin: 6px 0 0; }
 .chart-legend { display: flex; gap: 18px; font-size: 13px; color: var(--text-2); margin-bottom: 8px; }
 .chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
 .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-@media (max-width: 1000px) { .charts { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { .charts { grid-template-columns: minmax(0, 1fr); } }
 
 /* --- Suppliers and finance ------------------------------------------------------- */
 .status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
@@ -243,7 +243,7 @@ td div.tag { margin: 6px 0 0; }
 .back { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-2); }
 .terms { color: var(--text-2); margin-top: 10px; font-size: 14px; }
 .two-col { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 28px; align-items: start; }
-@media (max-width: 1100px) { .two-col { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
 .activity { padding: 6px 0; }
 .activity-row { display: grid; grid-template-columns: 16px 1fr; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--line); font-size: 14px; }
 .activity-row:last-child { border-bottom: none; }
@@ -331,7 +331,7 @@ td.picks .pick { display: inline-block; margin: 2px 16px 2px 0; white-space: now
 .case-table td.base .case-value { color: #ffffff; }
 .assume-table td { vertical-align: top; }
 .assume-table .assume-name { min-width: 220px; max-width: 300px; }
-.assume-table .assume-measured { max-width: 220px; }
+.assume-table .assume-measured { min-width: 210px; max-width: 280px; }
 .assume-table tr.changed td { background: rgba(51, 140, 237, 0.08); }
 .num-input { display: inline-flex; align-items: center; gap: 5px; }
 .num-input input[type="number"] { width: 76px; padding: 6px 8px; }
@@ -355,3 +355,16 @@ td.picks .pick { display: inline-block; margin: 2px 16px 2px 0; white-space: now
 .tornado-track .neg-label { text-align: right; padding-right: 6px; white-space: nowrap; }
 .tornado-track .pos-label { padding-left: 6px; white-space: nowrap; }
 .tornado-note { margin: 10px 0 4px; }
+
+/* --- Small screens ---------------------------------------------------------- */
+/* Grid children may shrink below their content; wide tables scroll inside their panel. */
+.two-col > *, .charts > *, .merch-row > *, .tiles > * { min-width: 0; }
+@media (max-width: 720px) {
+  .topbar { flex-wrap: wrap; gap: 10px 16px; }
+  .topbar-right { flex-wrap: wrap; gap: 8px 12px; justify-content: flex-end; }
+  .modules { gap: 10px 20px; padding: 20px 0 16px; }
+  .module { font-size: 30px; }
+  .section-head { align-items: start; }
+  .tile .value { font-size: 36px; }
+  .case-table th, .case-table td { padding: 10px 10px; }
+}

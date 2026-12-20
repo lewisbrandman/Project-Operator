@@ -8,7 +8,8 @@ import { Thumb } from "@/components/ProductArt";
 
 export const metadata = { title: "Allocation run" };
 
-const PAGE_SIZE = 150;
+// Short pages: a run can hold thousands of lines, and each line is tall.
+const PAGE_SIZE = 60;
 
 // Sizes in wearing order (XS before S before M), then anything else alphabetically.
 const SIZE_ORDER = "array_position(array['XXS','XS','S','M','L','XL','XXL','2XL','XXXL','3XL'], upper(v.size)), v.size";
@@ -112,6 +113,27 @@ export default async function RunPage({
     for (const [k, v] of Object.entries(merged)) if (v && !(k === "page" && v === "1")) next.set(k, v);
     return `/allocation/${runId}?${next.toString()}`;
   };
+
+  const pager =
+    pages > 1 ? (
+      <div className="pager">
+        <span>
+          Page {page} of {pages} · {fmtInt(shown)} lines
+        </span>
+        <span className="actions">
+          {page > 1 && (
+            <a className="btn ghost small" href={link({ page: String(page - 1) })}>
+              Previous
+            </a>
+          )}
+          {page < pages && (
+            <a className="btn ghost small" href={link({ page: String(page + 1) })}>
+              Next
+            </a>
+          )}
+        </span>
+      </div>
+    ) : null;
 
   let lastGroup = "";
   return (
@@ -239,6 +261,7 @@ export default async function RunPage({
         </div>
 
         <div className="panel table-wrap">
+          {pager}
           <table>
             <thead>
               <tr>
@@ -335,25 +358,7 @@ export default async function RunPage({
               )}
             </tbody>
           </table>
-          {pages > 1 && (
-            <div className="pager">
-              <span>
-                Page {page} of {pages} · {fmtInt(shown)} lines
-              </span>
-              <span className="actions">
-                {page > 1 && (
-                  <a className="btn ghost small" href={link({ page: String(page - 1) })}>
-                    Previous
-                  </a>
-                )}
-                {page < pages && (
-                  <a className="btn ghost small" href={link({ page: String(page + 1) })}>
-                    Next
-                  </a>
-                )}
-              </span>
-            </div>
-          )}
+          {pager}
         </div>
       </section>
     </>

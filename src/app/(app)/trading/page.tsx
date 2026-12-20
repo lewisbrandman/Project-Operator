@@ -19,13 +19,20 @@ export default async function TradingPage() {
   const total = channels.reduce((a, c) => ({ sales: a.sales + c.sales, prevSales: a.prevSales + c.prevSales }), { sales: 0, prevSales: 0 });
   const totalDelta = fmtDelta(total.sales, total.prevSales);
   const hasData = total.sales > 0 || categories.length > 0;
+  // The last full week, Monday to Sunday, as the database counts it (UTC).
+  const now = new Date();
+  const thisMonday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7));
+  const day = (offset: number) =>
+    new Date(thisMonday + offset * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
   return (
     <>
       <div className="section-head">
         <div>
           <h1 className="display">Last week</h1>
-          <p className="subtitle">Net sales by channel for the last full week, Monday to Sunday, against the week before.</p>
+          <p className="subtitle">
+            Net sales by channel for the last full week, {day(-7)} to {day(-1)}, against the week before ({day(-14)} to {day(-8)}).
+          </p>
         </div>
       </div>
 

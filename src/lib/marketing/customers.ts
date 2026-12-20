@@ -26,7 +26,7 @@ export const SEGMENTS = ["best", "new", "second_order_due", "active", "at_risk",
 export type Segment = (typeof SEGMENTS)[number];
 
 export const SEGMENT_TEXT: Record<Segment, { name: string; who: string; tone: string }> = {
-  best: { name: "Best customers", who: "The top tenth by predicted value over the next year, of customers still likely to be buying", tone: "good" },
+  best: { name: "Best customers", who: "Of the customers still likely to be buying, the tenth worth most over the next year", tone: "good" },
   new: { name: "New", who: "One order, recent enough that a second is still on its usual way", tone: "" },
   second_order_due: { name: "Due a second order", who: "One order, and past the point where most repeat customers have reordered", tone: "warn" },
   active: { name: "Regulars", who: "Two or more orders and probably still buying", tone: "good" },

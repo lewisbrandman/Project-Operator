@@ -10,12 +10,12 @@ export function onTimeDot(rate: number) {
   return rate >= 0.9 ? "good" : rate >= 0.75 ? "warn" : "bad";
 }
 
-/** "in 9 days", "6 days late", "received Mar 3". */
+/** "Jan 5 · in 9 d", "6 days late", "Landed Mar 3". */
 export function dueText(po: { status: PoStatus; expectedAt: Date | null; receivedAt: Date | null }, today: Date): { text: string; cls: string } {
   const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   if (po.status === "received" && po.receivedAt) {
     const late = po.expectedAt ? daysBetween(po.expectedAt, po.receivedAt) : 0;
-    return { text: `In ${fmt(po.receivedAt)}${late > 3 ? `, ${late} d late` : ""}`, cls: late > 3 ? "late" : "muted" };
+    return { text: `Landed ${fmt(po.receivedAt)}${late > 3 ? `, ${late} d late` : ""}`, cls: late > 3 ? "late" : "muted" };
   }
   if (!po.expectedAt) return { text: "No date", cls: "muted" };
   if (isLate(po, today)) {

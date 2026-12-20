@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { FinanceScenarios } from "@/components/scenarios/ScenarioSection";
 import { requireSession } from "@/lib/auth";
-import { fmt1, fmtDelta, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
+import { fmt1, fmtDelta, fmtInt, fmtMoney, fmtPct, fmtCover } from "@/lib/format";
 import { categoryMoney, loadFinancePolicy, periodByChannel, supplierPayments } from "@/lib/finance/queries";
 import { loadScenario } from "@/lib/scenarios/load";
 import { runCases } from "@/lib/scenarios/model";
@@ -225,7 +225,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                     <td className="right">{c.sales4w ? fmtPct((c.sales4w - c.cogs4w) / c.sales4w) : "—"}</td>
                     <td className="right">{fmtMoney(r.stockCost)}</td>
                     <td className="right">{r.onOrderCost ? fmtMoney(r.onOrderCost) : "—"}</td>
-                    <td className="right nowrap">{r.coverWeeks === null ? <span className="muted">No sales</span> : `${fmt1(r.coverWeeks)} wk`}</td>
+                    <td className="right nowrap">{r.coverWeeks === null ? <span className="muted">No sales</span> : fmtCover(r.coverWeeks)}</td>
                     <td className="right">{fmtMoney(r.plannedCogs)}</td>
                     <td className="right nowrap">
                       {r.openToBuy > 0 ? (

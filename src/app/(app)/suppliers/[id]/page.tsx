@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Thumb } from "@/components/ProductArt";
 import { requireSession } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { fmt1, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
+import { fmt1, fmtInt, fmtMoney, fmtPct, fmtCover } from "@/lib/format";
 import { ago } from "@/lib/merch/rank";
 import { NEXT_STATUS, STATUS_TEXT } from "@/lib/suppliers/logic";
 import { purchaseOrders, supplierActivity, supplierList, supplierStyles } from "@/lib/suppliers/queries";
@@ -234,7 +234,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
                     <td className="right">{fmtInt(s.units4w)}</td>
                     <td className="right">{fmtInt(s.stockUnits)}</td>
                     <td className="right">{s.onOrder ? fmtInt(s.onOrder) : "—"}</td>
-                    <td className="right nowrap">{s.coverWeeks === null ? <span className="muted">No sales</span> : `${fmt1(s.coverWeeks)} wk`}</td>
+                    <td className="right nowrap">{s.coverWeeks === null ? <span className="muted">No sales</span> : fmtCover(s.coverWeeks)}</td>
                     <td className="right">{s.margin4w === null ? "—" : fmtPct(s.margin4w)}</td>
                   </tr>
                 ))}
