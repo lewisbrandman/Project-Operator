@@ -48,6 +48,7 @@ const MOVES: Move[] = [
   { table: "wholesale_commitments", times: ["created_at"], dates: ["ship_start", "ship_end"], own: "created_at" },
   { table: "suppliers", times: ["created_at", "updated_at"], own: "created_at" },
   { table: "inventory_snapshots", weeks: ["week_start"] },
+  { table: "outreach_sends", dates: ["sent_on"], own: "sent_on" },
 ];
 
 /** Whole weeks that a total of `days` moved rounds to. */

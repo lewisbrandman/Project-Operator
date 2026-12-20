@@ -1,5 +1,8 @@
+import { TabInputs } from "@/components/TabInputs";
 import { requireSession } from "@/lib/auth";
-import { coverStatus, fmt1, fmtDelta, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
+import Link from "next/link";
+import { coverStatus, fmt1, fmtDelta, fmtInt, fmtMoney, fmtMoneyShort, fmtPct } from "@/lib/format";
+import { valueAdded, type ValueAdded } from "@/lib/hub/value";
 import { categoryTable, channelWeeks, topStyles } from "@/lib/trading/queries";
 import { Thumb } from "@/components/ProductArt";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
@@ -10,7 +13,8 @@ const CHANNEL_NAMES: Record<string, string> = { pos: "Stores", online: "Online",
 
 export default async function HubPage() {
   const session = await requireSession();
-  const [unordered, categories, styles] = await Promise.all([
+  const [value, unordered, categories, styles] = await Promise.all([
+    valueAdded(session.brandId),
     channelWeeks(session.brandId),
     categoryTable(session.brandId),
     topStyles(session.brandId),
@@ -33,13 +37,15 @@ export default async function HubPage() {
         </div>
       </div>
 
+      <ValueTiles value={value} />
+
       {!hasData && (
         <div className="notice">
           <strong>No sales yet.</strong> Connect Shopify in Settings.
         </div>
       )}
 
-      <div className="section-head" style={{ marginTop: 8 }}>
+      <div className="section-head" style={{ marginTop: 48 }}>
         <h2 className="title">Last week</h2>
         <span className="label">
           {day(-7)} to {day(-1)} · against the week before
@@ -159,7 +165,70 @@ export default async function HubPage() {
           </table>
         </div>
       </section>
+      <TabInputs tab="hub" />
       <TabAssumptions tab="trading" />
     </>
+  );
+}
+
+/** Sure enough to call it a result: a gap this size would turn up by chance under 1 time in 20. */
+const sure = (p: number | null) => p !== null && p < 0.05;
+
+function ValueTiles({ value }: { value: ValueAdded }) {
+  const { suppliers, customers, merchandising, planning } = value;
+  const topMove = [...suppliers.categories].sort((a, b) => b.available - a.available).find((c) => c.available > 0);
+  const listsSure = customers.lists.some((l) => sure(l.pValue));
+  return (
+    <section className="section" style={{ marginTop: 16 }}>
+      <div className="section-head">
+        <h2 className="title">What Operator added</h2>
+      </div>
+      <div className="tiles value-tiles">
+        <Link href="/suppliers#choice" className="tile link-tile">
+          <div className="label">Supplier savings</div>
+          <div className="value">{suppliers.categories.length ? fmtMoneyShort(suppliers.saved) : "—"}</div>
+          <div className="delta">
+            {suppliers.categories.length
+              ? `Last 12 months · ${fmtMoneyShort(suppliers.available)} more available`
+              : "Needs two suppliers for one category"}
+          </div>
+          {topMove ? (
+            <div className="delta">
+              {topMove.category} to {topMove.cheapest.name}: {fmtMoneyShort(topMove.available)}
+            </div>
+          ) : null}
+        </Link>
+        <Link href="/marketing/outreach#results" className="tile link-tile">
+          <div className="label">Customers kept</div>
+          <div className="value">{customers.messaged ? fmtInt(Math.max(0, customers.kept)) : "—"}</div>
+          <div className="delta">
+            {customers.messaged ? `${fmtMoneyShort(customers.extraSales)} in sales · 6 months` : "Starts with the first list sent"}
+          </div>
+          {customers.messaged ? <div className="delta">{listsSure ? "Against the held-back group" : "Early read"}</div> : null}
+        </Link>
+        <Link href="/marketing/shoppers#test" className="tile link-tile">
+          <div className="label">Merchandising</div>
+          <div className="value">{merchandising.held.visits ? fmtMoneyShort(merchandising.extraSales) : "—"}</div>
+          <div className="delta">
+            {merchandising.held.visits
+              ? `Extra sales, ${merchandising.days} days${
+                  merchandising.rateLift !== null ? ` · ${merchandising.rateLift >= 0 ? "+" : ""}${fmtPct(merchandising.rateLift)} buying rate` : ""
+                }`
+              : "Needs site visits"}
+          </div>
+          {merchandising.held.visits ? <div className="delta">{sure(merchandising.pValue) ? "Against the held-back group" : "Early read"}</div> : null}
+        </Link>
+        <Link href="/allocation#moved" className="tile link-tile">
+          <div className="label">Stock moved</div>
+          <div className="value">{planning.sent ? fmtMoneyShort(planning.sales) : "—"}</div>
+          <div className="delta">
+            {planning.sent && planning.sellThrough !== null
+              ? `Sold within 4 weeks · ${fmtPct(planning.sellThrough)} of ${fmtInt(planning.sent)} units`
+              : "Starts with the first replenishment"}
+          </div>
+          {planning.sent ? <div className="delta">Last 12 weeks · {planning.runs} runs</div> : null}
+        </Link>
+      </div>
+    </section>
   );
 }

@@ -379,3 +379,16 @@ td.picks .pick { display: inline-block; margin: 2px 16px 2px 0; white-space: now
 @keyframes loading-slide { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 .skeleton { background: var(--surface); border-radius: var(--radius); }
 @media (prefers-reduced-motion: reduce) { .loading-bar { animation: none; background: var(--line-strong); } }
+
+/* A tile that opens the detail behind it. */
+a.link-tile { display: block; transition: background 120ms ease; }
+a.link-tile:hover { background: var(--raised); }
+a.link-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.value-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+
+/* The inputs a tab runs on. */
+.input-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; }
+.input-chip { background: var(--surface); border-radius: 10px; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr; column-gap: 2px; row-gap: 2px; font-size: 13.5px; }
+.input-chip .dot { margin-top: 6px; }
+.input-chip .muted { grid-column: 2; font-size: 12.5px; }
+.input-grid td.used { text-align: center; }

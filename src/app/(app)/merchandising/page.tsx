@@ -1,3 +1,4 @@
+import { TabInputs } from "@/components/TabInputs";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { LocalTime } from "@/components/LocalTime";
@@ -365,6 +366,7 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
         </section>
 
       </div>
+      <TabInputs tab="merchandising" />
       <TabAssumptions tab="merchandising" />
     </>
   );

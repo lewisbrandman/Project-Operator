@@ -4,6 +4,7 @@ import { fmt1, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
 import { FRONT_DOOR, LISTS, PROTECT, SEGMENT_TEXT, secondOrderSchedule } from "@/lib/marketing/customers";
 import { customerTotals, type FrontDoorRow as FrontDoorRowData, frontDoors, listSummaries, loadModel, secondOrderPicksSummary, segmentSummary } from "@/lib/marketing/queries";
 import { regionName } from "@/lib/merch/regions";
+import { customersKept } from "@/lib/hub/value";
 import { MarketingViews } from "../MarketingViews";
 
 export const metadata = { title: "Outreach" };
@@ -39,12 +40,13 @@ export default async function OutreachPage() {
     );
   }
 
-  const [totals, segments, picks, doors, lists] = await Promise.all([
+  const [totals, segments, picks, doors, lists, results] = await Promise.all([
     customerTotals(session.brandId),
     segmentSummary(session.brandId),
     secondOrderPicksSummary(session.brandId),
     frontDoors(session.brandId),
     listSummaries(session.brandId),
+    customersKept(session.brandId),
   ]);
   const schedule = secondOrderSchedule(model.notes.secondOrder);
   const secondOrder = lists.find((l) => l.id === "second_order")!;
@@ -204,6 +206,59 @@ export default async function OutreachPage() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className="section" id="results">
+        <div className="section-head">
+          <h2 className="title">Results</h2>
+          <span className="label">Last 6 months · back within 60 days of the send</span>
+        </div>
+        {results.lists.length === 0 ? (
+          <div className="panel empty">Starts with the first list downloaded.</div>
+        ) : (
+          <div className="panel table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>List</th>
+                  <th className="right">Messaged</th>
+                  <th className="right">Came back</th>
+                  <th className="right">Held back</th>
+                  <th className="right">Came back</th>
+                  <th className="right">Customers kept</th>
+                  <th className="right">Extra sales</th>
+                  <th className="right">Chance it is luck</th>
+                </tr>
+              </thead>
+              <tbody>
+                {results.lists.map((r) => (
+                  <tr key={r.list}>
+                    <td>
+                      <strong>{r.name}</strong>
+                    </td>
+                    <td className="right">{fmtInt(r.messaged)}</td>
+                    <td className="right">{r.messaged ? fmtPct(r.backMessaged / r.messaged) : "—"}</td>
+                    <td className="right">{fmtInt(r.held)}</td>
+                    <td className="right">{r.held ? fmtPct(r.backHeld / r.held) : "—"}</td>
+                    <td className="right">{fmtInt(Math.max(0, r.kept))}</td>
+                    <td className="right">{fmtMoney(r.extraSales)}</td>
+                    <td className="right">{r.pValue === null ? "—" : r.pValue < 0.001 ? "<0.1%" : fmtPct(r.pValue)}</td>
+                  </tr>
+                ))}
+                <tr className="group-row">
+                  <td>All lists</td>
+                  <td className="right">{fmtInt(results.messaged)}</td>
+                  <td />
+                  <td />
+                  <td />
+                  <td className="right">{fmtInt(Math.max(0, results.kept))}</td>
+                  <td className="right">{fmtMoney(results.extraSales)}</td>
+                  <td />
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       {picks.length ? (

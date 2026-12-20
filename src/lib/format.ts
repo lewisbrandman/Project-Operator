@@ -4,6 +4,14 @@ const oneDecimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, mi
 
 export const fmtMoney = (n: number) => money.format(n);
 export const fmtInt = (n: number) => integer.format(n);
+/** Money in a headline: $940, $31.8K, $1.93M. */
+export const fmtMoneyShort = (n: number) => {
+  const a = Math.abs(n);
+  const sign = n < 0 ? "−" : "";
+  if (a >= 1e6) return `${sign}$${(a / 1e6).toFixed(a >= 1e7 ? 1 : 2)}M`;
+  if (a >= 1e4) return `${sign}$${(a / 1e3).toFixed(a >= 1e5 ? 0 : 1)}K`;
+  return `${sign}${money.format(a)}`;
+};
 export const fmt1 = (n: number) => oneDecimal.format(n);
 /** A share as a whole percent; a small but real share reads "<1%", not "0%". */
 export const fmtPct = (n: number) => (n > 0 && n < 0.005 ? "<1%" : n < 0 && n > -0.005 ? "-<1%" : `${Math.round(n * 100)}%`);

@@ -75,7 +75,7 @@ export default async function ShoppersPage() {
         </div>
       </div>
 
-      <section className="section">
+      <section className="section" id="test">
         <div className="section-head">
           <h2 className="title">Is ordering the site for each shopper working?</h2>
           <span className="label">One in ten held back</span>

@@ -1,3 +1,4 @@
+import { TabInputs } from "@/components/TabInputs";
 import Link from "next/link";
 import { FinanceScenarios } from "@/components/scenarios/ScenarioSection";
 import { requireSession } from "@/lib/auth";
@@ -353,6 +354,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           </details>
         </section>
       </div>
+      <TabInputs tab="finance" />
     </>
   );
 }

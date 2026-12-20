@@ -635,4 +635,65 @@ describe.skipIf(!url)("database flow", () => {
     expect(latest!.person_ref).toBe("gid://shopify/Customer/501");
     expect((await peopleStats(brand)).people).toBe(2);
   });
+  it("measures what Operator added: supplier savings, customers kept against the held-back group, and stock moved", async () => {
+    const { supplierChoice, recordSends, customersKept, planningGain } = await import("@/lib/hub/value");
+    const brand = (await db.queryOne<{ id: string }>(`insert into brands (name) values ('Value brand') returning id`))!.id;
+    const now = new Date("2026-12-01T12:00:00Z");
+
+    // Two suppliers make tees: one at 30% of retail, one at 35%.
+    const product = (await db.queryOne<{ id: string }>(
+      `insert into products (brand_id, title, category) values ($1, 'Tee', 'Tees') returning id`, [brand]))!.id;
+    const variant = (await db.queryOne<{ id: string }>(
+      `insert into variants (brand_id, product_id, title, size, price) values ($1, $2, 'Tee / M', 'M', 100) returning id`, [brand, product]))!.id;
+    for (const [name, cost, units] of [["Cheap Mill", 30, 1000], ["Dear Mill", 35, 200]] as const) {
+      const sup = (await db.queryOne<{ id: string }>(`insert into suppliers (brand_id, name) values ($1, $2) returning id`, [brand, name]))!.id;
+      const po = (await db.queryOne<{ id: string }>(
+        `insert into purchase_orders (brand_id, supplier_id, number, status, placed_at, expected_at, received_at)
+         values ($1, $2, $3, 'received', '2026-06-01', '2026-09-01', '2026-09-04') returning id`, [brand, sup, `PO-${name}`]))!.id;
+      await db.query(`insert into purchase_order_lines (brand_id, po_id, variant_id, quantity, received_qty, unit_cost) values ($1, $2, $3, $4, $4, $5)`,
+        [brand, po, variant, units, cost]);
+    }
+    const choice = await supplierChoice(brand, now);
+    expect(choice.categories).toHaveLength(1);
+    expect(choice.categories[0]!.cheapest.name).toBe("Cheap Mill");
+    // 1,000 units at $100 retail, 5 points cheaper: $5,000 saved; the dearer 200 would save $1,000 more.
+    expect(choice.saved).toBeCloseTo(5000, 0);
+    expect(choice.available).toBeCloseTo(1000, 0);
+
+    // A list of 20 messaged and 10 held back; 10 messaged and 2 held back come back.
+    const members = [...Array(30).keys()].map((i) => ({ ref: `p${i}`, heldBack: i >= 20 }));
+    expect(await recordSends(brand, "second_order", members)).toBe(30);
+    expect(await recordSends(brand, "second_order", members)).toBe(0); // once per person per 30 days
+    const sentOn = (await db.queryOne<{ d: Date }>(`select min(sent_on) as d from outreach_sends where brand_id = $1`, [brand]))!.d;
+    const back = [...Array(10).keys()].map((i) => `p${i}`).concat(["p20", "p21"]);
+    for (const ref of back) {
+      const o = (await db.queryOne<{ id: string }>(
+        `insert into orders (brand_id, channel, created_at, customer_ref) values ($1, 'online', $2::date + 5, $3) returning id`, [brand, sentOn, ref]))!.id;
+      await db.query(`insert into order_lines (brand_id, order_id, variant_id, quantity, net_quantity, net_amount) values ($1, $2, $3, 1, 1, 100)`, [brand, o, variant]);
+    }
+    const kept = await customersKept(brand, new Date(new Date(sentOn).getTime() + 30 * 86_400_000));
+    const so = kept.lists.find((l) => l.list === "second_order")!;
+    expect(so).toMatchObject({ messaged: 20, held: 10, backMessaged: 10, backHeld: 2 });
+    // 10 back against 20 × 20% expected: 6 kept, $600 of extra sales.
+    expect(so.kept).toBeCloseTo(6, 5);
+    expect(so.extraSales).toBeCloseTo(600, 5);
+
+    // A replenishment sends 10 units to a store; 7 sell there within 4 weeks, 2 more after.
+    const wh = (await db.queryOne<{ id: string }>(`insert into locations (brand_id, name, kind) values ($1, 'WH', 'warehouse') returning id`, [brand]))!.id;
+    const store = (await db.queryOne<{ id: string }>(`insert into locations (brand_id, name, kind) values ($1, 'Store', 'store') returning id`, [brand]))!.id;
+    const run = (await db.queryOne<{ id: string }>(
+      `insert into allocation_runs (brand_id, kind, status, created_at, approved_at) values ($1, 'replenishment', 'sent', '2026-10-01', '2026-10-01') returning id`, [brand]))!.id;
+    await db.query(
+      `insert into allocation_lines (run_id, brand_id, variant_id, from_location_id, to_location_id, proposed_qty, approved_qty, status, reason)
+       values ($1, $2, $3, $4, $5, 10, 10, 'approved', 'test')`, [run, brand, variant, wh, store]);
+    for (const [day, qty] of [[5, 4], [20, 3], [40, 2]] as const) {
+      const o = (await db.queryOne<{ id: string }>(
+        `insert into orders (brand_id, channel, location_id, created_at) values ($1, 'pos', $2, '2026-10-01'::date + $3::int) returning id`, [brand, store, day]))!.id;
+      await db.query(`insert into order_lines (brand_id, order_id, variant_id, quantity, net_quantity, net_amount) values ($1, $2, $3, $4, $4, $5)`,
+        [brand, o, variant, qty, qty * 90]);
+    }
+    const planning = await planningGain(brand, new Date("2026-11-20T00:00:00Z"));
+    expect(planning).toMatchObject({ runs: 1, sent: 10, sold: 7 });
+    expect(planning.sales).toBeCloseTo(630, 5);
+  });
 });

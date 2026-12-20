@@ -18,6 +18,7 @@ import { ensureRegions } from "../src/lib/merch/load";
 import { readFileSync } from "node:fs";
 import type { CatalogItem } from "./catalog";
 import { seedDemoCustomers } from "./demo-customers";
+import { seedDemoResults } from "./demo-results";
 import { seedDemoEngagement } from "./demo-engagement";
 import { seedStockPromise } from "./demo-stock-promise";
 import { seedDemoVisits } from "./demo-visits";
@@ -339,6 +340,8 @@ async function main() {
   const visits = await seedDemoVisits(brandId, now);
   // Stock stories for the Stock promise rule: a key size out online, and a style running low.
   const promises = await seedStockPromise(brandId);
+  // What Operator's methods did: second suppliers, lists with held-back groups, past replenishments.
+  const results = await seedDemoResults(brandId, now);
   // A merchandiser's call to show: the newest drop pinned everywhere.
   const pinned = await queryOne<{ id: string }>(
     `select p.id from products p where p.brand_id = $1 and 'new' = any(p.tags) order by p.created_at_shopify desc, p.title limit 1`,
@@ -363,6 +366,7 @@ async function main() {
   console.log(`${warehouseOut} SKUs are out of stock in the warehouse. ${liveUnits} units sold this week so far, across ${regions.length} regions. ${supplierCount} suppliers. ${engagement.buckets} engagement buckets.`);
   console.log(`${customers.customers} demo customers on ${customers.identified} of ${customers.orders} orders; ${customers.scored} scored. ${visits.visits} site visits.`);
   for (const line of promises) console.log(`Stock promise: ${line}`);
+  console.log(`Results: ${results.alternates} second-source orders, ${results.sends} list sends (${results.lifted} came back because of them), ${results.runs} weekly replenishments.`);
   console.log(`Sign in as ${email}${process.env.DEMO_PASSWORD ? " with DEMO_PASSWORD" : ` with password: ${password}`}`);
 }
 

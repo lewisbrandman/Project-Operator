@@ -1,3 +1,4 @@
+import { TabInputs } from "@/components/TabInputs";
 import { COHORT_RAMP, CurveLine, NO_RECORD, StackedBars } from "@/components/Charts";
 import { requireSession } from "@/lib/auth";
 import { fmt1, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
@@ -349,6 +350,7 @@ export default async function CustomerBasePage() {
           </div>
         </section>
       ) : null}
+      <TabInputs tab="marketing" />
       <TabAssumptions tab="marketing" />
     </>
   );

@@ -68,6 +68,17 @@ async function main() {
       console.log("deploy-setup: DEMO_PASSWORD is not set; the demo sign-in keeps its current password.");
     }
 
+    // A demo loaded before results were tracked gets its record of what Operator did (made up, like the rest).
+    const bare = await client.query<{ id: string; demo_as_of: Date | null }>(
+      `select b.id, b.demo_as_of from brands b
+        where b.is_demo and not exists (select 1 from allocation_runs r where r.brand_id = b.id and r.params->>'demo' = 'history')`,
+    );
+    for (const b of bare.rows) {
+      const { seedDemoResults } = await import("./demo-results");
+      const r = await seedDemoResults(b.id, b.demo_as_of ? new Date(b.demo_as_of) : new Date());
+      console.log(`deploy-setup: demo results added: ${r.alternates} second-source orders, ${r.sends} list sends, ${r.runs} replenishments.`);
+    }
+
     // Slow summaries worked out now, so the first visit after a deploy opens at once.
     try {
       const started = Date.now();

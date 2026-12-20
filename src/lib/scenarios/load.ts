@@ -1,4 +1,5 @@
 import { query, type Queryable } from "../db";
+import { cached, recompute } from "../page-cache";
 import { categoryMoney, loadFinancePolicy } from "../finance/queries";
 import {
   CHANNELS,
@@ -427,12 +428,22 @@ export async function loadSavedAssumptions(brandId: string, db?: Queryable) {
   }));
 }
 
-// A page can ask for the forecast more than once a minute; the measures change more slowly.
+// Every tab shows the shared assumptions, so the forecast input is worked out once and kept
+// (see page-cache.ts): again each day, or after an hour. Within one server, a minute's copy is reused.
 const cache = new Map<string, { at: number; input: Promise<ForecastInput> }>();
 const TTL = 60_000;
+const day = () => new Date().toISOString().slice(0, 10);
+const keyFor = (horizonWeeks: number, targetCoverWeeks: number) => `forecast-input|${horizonWeeks}|${targetCoverWeeks}`;
 
 export function clearScenarioCache(brandId?: string) {
   for (const key of [...cache.keys()]) if (!brandId || key.startsWith(brandId)) cache.delete(key);
+}
+
+/** Works the forecast input out now and keeps it (nightly, and after a deploy). */
+export async function warmScenario(brandId: string) {
+  const policy = await loadFinancePolicy(brandId);
+  clearScenarioCache(brandId);
+  await recompute(brandId, keyFor(policy.horizonWeeks, policy.targetCoverWeeks), () => loadForecastInput(brandId, new Date()), { version: day() });
 }
 
 /** The forecast input and the assumptions everyone shares, for one brand. */
@@ -443,7 +454,12 @@ export async function loadScenario(brandId: string, db?: Queryable): Promise<{ i
   let input: Promise<ForecastInput>;
   if (!db && hit && Date.now() - hit.at < TTL) input = hit.input;
   else {
-    input = loadForecastInput(brandId, new Date(), db);
+    input = db
+      ? loadForecastInput(brandId, new Date(), db)
+      : cached(brandId, keyFor(policy.horizonWeeks, policy.targetCoverWeeks), () => loadForecastInput(brandId, new Date()), {
+          version: day(),
+          maxAgeMs: 3600_000,
+        });
     if (!db) {
       cache.set(key, { at: Date.now(), input });
       input.catch(() => cache.delete(key));

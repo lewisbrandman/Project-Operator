@@ -4,6 +4,7 @@ import { GRADES } from "@/lib/allocation/types";
 import { query, queryOne } from "@/lib/db";
 import { fmtDate, fmtInt } from "@/lib/format";
 import { connectShop, syncNow, updateLocation, updatePolicy } from "./actions";
+import { INPUTS, inputStates, TAB_INPUTS, TAB_NAME, type TabKey } from "@/lib/inputs";
 
 export const metadata = { title: "Settings" };
 
@@ -23,7 +24,8 @@ export default async function SettingsPage({
 }) {
   const session = await requireSession();
   const sp = await searchParams;
-  const [shop, locations, bulk, policy] = await Promise.all([
+  const [states, shop, locations, bulk, policy] = await Promise.all([
+    inputStates(session.brandId),
     queryOne<{ shop_domain: string; installed_at: Date; last_synced_at: Date | null; scopes: string | null }>(
       `select shop_domain, installed_at, last_synced_at, scopes from shops
         where brand_id = $1 and uninstalled_at is null order by installed_at desc limit 1`,
@@ -69,6 +71,52 @@ export default async function SettingsPage({
         </div>
       )}
 
+
+      <section className="section" id="data">
+        <div className="section-head">
+          <h2 className="title">Data</h2>
+          <span className="label">Seven inputs · every tab runs on them</span>
+        </div>
+        <div className="panel table-wrap">
+          <table className="middle input-grid">
+            <thead>
+              <tr>
+                <th>Input</th>
+                <th>From</th>
+                <th>This brand</th>
+                {(Object.keys(TAB_NAME) as TabKey[]).map((t) => (
+                  <th key={t} className="right">
+                    {TAB_NAME[t]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {INPUTS.map((input) => {
+                const st = states[input.id];
+                return (
+                  <tr key={input.id}>
+                    <td>
+                      <strong>{input.name}</strong>
+                      <div className="reason">{input.holds}</div>
+                    </td>
+                    <td className="muted nowrap">{input.from}</td>
+                    <td>
+                      <span className={`dot ${st.state === "ready" ? "good" : st.state === "partial" ? "warn" : "bad"}`} />
+                      {st.note}
+                    </td>
+                    {(Object.keys(TAB_NAME) as TabKey[]).map((t) => (
+                      <td key={t} className="right">
+                        {TAB_INPUTS[t].includes(input.id) ? "●" : <span className="muted">·</span>}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
       <section className="section">
         <h2 className="title" style={{ marginBottom: 16 }}>
           Shopify

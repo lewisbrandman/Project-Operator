@@ -1,6 +1,8 @@
+import { TabInputs } from "@/components/TabInputs";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth";
-import { fmtInt, fmtMoney, fmtPct } from "@/lib/format";
+import { fmt1, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
+import { supplierChoice } from "@/lib/hub/value";
 import { daysBetween, isLate, STATUS_TEXT } from "@/lib/suppliers/logic";
 import { purchaseOrders, supplierList } from "@/lib/suppliers/queries";
 import { createSupplier } from "./actions";
@@ -11,7 +13,11 @@ export const metadata = { title: "Suppliers" };
 
 export default async function SuppliersPage() {
   const session = await requireSession();
-  const [suppliers, open] = await Promise.all([supplierList(session.brandId), purchaseOrders(session.brandId, { open: true })]);
+  const [suppliers, open, choice] = await Promise.all([
+    supplierList(session.brandId),
+    purchaseOrders(session.brandId, { open: true }),
+    supplierChoice(session.brandId),
+  ]);
   const today = new Date();
   const totals = suppliers.reduce(
     (a, s) => ({ value: a.value + s.openValue, units: a.units + s.openUnits, pos: a.pos + s.openPos, received: a.received + s.receivedPos, onTime: a.onTime + s.onTimePos }),
@@ -24,7 +30,7 @@ export default async function SuppliersPage() {
     <>
       <div className="section-head">
         <div>
-          <h1 className="display">Who makes it</h1>
+          <h1 className="display">Suppliers</h1>
         </div>
       </div>
 
@@ -58,9 +64,71 @@ export default async function SuppliersPage() {
         </div>
       </div>
 
+      <section className="section" id="choice">
+        <div className="section-head">
+          <h2 className="title">Supplier choice</h2>
+          <span className="label">Last 12 months · cost as a share of retail</span>
+        </div>
+        {choice.categories.length === 0 ? (
+          <div className="panel empty">Needs two suppliers making one category.</div>
+        ) : (
+          <div className="panel table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Supplier</th>
+                  <th className="right">Units</th>
+                  <th className="right">Cost of retail</th>
+                  <th className="right">Days late</th>
+                  <th className="right">Saved</th>
+                  <th className="right">Available</th>
+                </tr>
+              </thead>
+              <tbody>
+                {choice.categories.map((c) =>
+                  c.suppliers.map((s, i) => (
+                    <tr key={`${c.category}-${s.id}`}>
+                      <td>{i === 0 ? <strong>{c.category}</strong> : null}</td>
+                      <td>
+                        {s.name}
+                        {i === 0 ? (
+                          <span className="tag good" style={{ marginLeft: 8 }}>
+                            Cheapest
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="right">{fmtInt(s.units)}</td>
+                      <td className="right">{(s.costShare * 100).toFixed(1)}%</td>
+                      <td className={`right${s.daysLate !== null && s.daysLate > 7 ? " late" : ""}`}>{s.daysLate === null ? "—" : fmt1(s.daysLate)}</td>
+                      <td className="right">{i === 0 ? fmtMoney(c.saved) : ""}</td>
+                      <td className="right">{i === 0 ? "" : fmtMoney(s.retail * (s.costShare - c.cheapest.costShare))}</td>
+                    </tr>
+                  )),
+                )}
+                <tr className="group-row">
+                  <td>All</td>
+                  <td />
+                  <td />
+                  <td />
+                  <td />
+                  <td className="right">{fmtMoney(choice.saved)}</td>
+                  <td className="right">{fmtMoney(choice.available)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+        {choice.single.length ? (
+          <p className="small-text muted" style={{ marginTop: 10 }}>
+            One supplier only: {choice.single.join(", ")}
+          </p>
+        ) : null}
+      </section>
+
       <section className="section">
         <div className="section-head">
-          <h2 className="title">Suppliers</h2>
+          <h2 className="title">Terms and record</h2>
           <span className="label">Selling figures are the last four weeks, all channels</span>
         </div>
         <div className="panel table-wrap">
@@ -233,6 +301,7 @@ export default async function SuppliersPage() {
           </details>
         </section>
       </div>
+      <TabInputs tab="suppliers" />
       <TabAssumptions tab="suppliers" />
     </>
   );

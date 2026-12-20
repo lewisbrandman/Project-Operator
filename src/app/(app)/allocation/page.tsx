@@ -1,7 +1,9 @@
+import { TabInputs } from "@/components/TabInputs";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { fmtDate, fmtInt } from "@/lib/format";
+import { fmtDate, fmtInt, fmtMoneyShort, fmtPct } from "@/lib/format";
+import { planningGain } from "@/lib/hub/value";
 import { startFirstAllocation, startReplenishment } from "./actions";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
@@ -18,6 +20,7 @@ const STATUS: Record<string, { text: string; dot: string }> = {
 
 export default async function AllocationPage() {
   const session = await requireSession();
+  const planning = await planningGain(session.brandId);
   const runs = await query<{
     id: string;
     kind: string;
@@ -52,6 +55,33 @@ export default async function AllocationPage() {
         </div>
       </div>
 
+      <section className="section" id="moved" style={{ marginTop: 0 }}>
+        <div className="section-head">
+          <h2 className="title">Stock moved</h2>
+          <span className="label">Last 12 weeks · sold at the store within 4 weeks</span>
+        </div>
+        <div className="tiles">
+          <div className="tile">
+            <div className="label">Sold</div>
+            <div className="value">{planning.sent ? fmtMoneyShort(planning.sales) : "—"}</div>
+            <div className="delta">{fmtInt(planning.sold)} units</div>
+          </div>
+          <div className="tile">
+            <div className="label">Sell-through</div>
+            <div className="value">{planning.sellThrough === null ? "—" : fmtPct(planning.sellThrough)}</div>
+            <div className="delta">of {fmtInt(planning.sent)} units sent</div>
+          </div>
+          <div className="tile">
+            <div className="label">Runs sent</div>
+            <div className="value">{fmtInt(planning.runs)}</div>
+            <div className="delta">Replenishment and new drops</div>
+          </div>
+        </div>
+      </section>
+
+      <div className="section-head" style={{ marginTop: 40 }}>
+        <h2 className="title">Runs</h2>
+      </div>
       <div className="panel table-wrap">
         <table>
           <thead>
@@ -98,6 +128,7 @@ export default async function AllocationPage() {
           </tbody>
         </table>
       </div>
+      <TabInputs tab="allocation" />
       <TabAssumptions tab="allocation" />
     </>
   );
