@@ -3,6 +3,7 @@ import { categoryMoney, loadFinancePolicy } from "../finance/queries";
 import {
   CHANNELS,
   DRIVER,
+  DRIVERS,
   mergeAssumptions,
   ordered,
   type Assumptions,
@@ -11,13 +12,19 @@ import {
   type ForecastInput,
   type Measured,
   type Receipt,
+  type SeasonCheck,
 } from "./model";
+import { fromSeasons, pastSeasons, type Season, type SeasonValue } from "./seasons";
 
 const WEEK = 7 * 86_400_000;
 /** The weeks behind each measure. */
 const GROWTH_WEEKS = 13;
 const SPREAD_WEEKS = 26;
 const RUN_RATE_WEEKS = 8;
+/** Weeks read for past seasons: three years, so each of the last few seasons has its year before. */
+const SEASON_WEEKS = 160;
+/** Past seasons looked at, at most. */
+const SEASONS = 4;
 /** About one in ten outcomes falls outside worst and best: 1.28 standard deviations. */
 const Z = 1.28;
 
@@ -51,9 +58,9 @@ type WeekRow = { k: number; channel: Channel; sales: number; cogs: number; full:
 export async function loadForecastInput(brandId: string, now = new Date(), db?: Queryable): Promise<ForecastInput> {
   const policy = await loadFinancePolicy(brandId, db);
   const H = policy.horizonWeeks;
-  const lookback = 52 + SPREAD_WEEKS + 4;
+  const lookback = Math.max(52 + SPREAD_WEEKS + 4, SEASON_WEEKS);
 
-  const [weekRows, firstOrder, categories, receipts, returning, repeat, instock, conversion, late, stockWeeks] = await Promise.all([
+  const [weekRows, firstOrder, categories, receipts, returning, repeat, instock, conversion, late, stockWeeks, cohortMonths] = await Promise.all([
     query<{ k: number; channel: Channel; sales: string; cogs: string; full: string; this_week: Date }>(
       `with w as (select date_trunc('week', $2::timestamptz) as this_week)
        select round(extract(epoch from date_trunc('week', o.created_at) - w.this_week) / 604800)::int as k, o.channel,
@@ -118,23 +125,23 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
          from inventory_snapshots s join locations l on l.id = s.location_id
         where s.brand_id = $1 and l.kind = 'store' and s.week_start >= ($2::timestamptz - make_interval(weeks => $3::int))::date
         group by s.week_start`,
-      [brandId, now, SPREAD_WEEKS],
+      [brandId, now, SEASON_WEEKS],
       db,
     ),
     query<{ week: Date; views: number; purchases: number }>(
       `select date_trunc('week', hour) as week, sum(views)::int as views, sum(purchases)::int as purchases
          from engagement_buckets
-        where brand_id = $1 and hour >= $2::timestamptz - interval '28 days' and hour < $2::timestamptz
+        where brand_id = $1 and hour >= $2::timestamptz - make_interval(weeks => $3::int) and hour < $2::timestamptz
         group by 1 order by 1`,
-      [brandId, now],
+      [brandId, now, SEASON_WEEKS],
       db,
     ),
-    query<{ late: number }>(
-      `select greatest(0, received_at - expected_at)::int as late
+    query<{ late: number; expected_at: Date; received_at: Date }>(
+      `select greatest(0, received_at - expected_at)::int as late, expected_at::timestamptz as expected_at, received_at::timestamptz as received_at
          from purchase_orders
         where brand_id = $1 and status = 'received' and received_at is not null and expected_at is not null
-          and received_at > ($2::timestamptz - interval '365 days')::date`,
-      [brandId, now],
+          and received_at > ($2::timestamptz - make_interval(weeks => $3::int))::date`,
+      [brandId, now, SEASON_WEEKS],
       db,
     ),
     query<{ week: Date; cost: string; complete: boolean }>(
@@ -145,6 +152,16 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
         where s.brand_id = $1 and s.week_start >= ($2::timestamptz - make_interval(weeks => $3::int))::date
         group by s.week_start`,
       [brandId, now, SPREAD_WEEKS + 1],
+      db,
+    ),
+    // Back within a year, by the month customers first bought: summed into seasons below.
+    query<{ month: Date; customers: number; back: number }>(
+      `select date_trunc('month', first_order_at) as month, count(*)::int as customers,
+              sum((second_order_at is not null and second_order_at <= first_order_at + interval '365 days')::int)::int as back
+         from customer_values
+        where brand_id = $1 and first_order_at <= $2::timestamptz - interval '365 days'
+        group by 1 order by 1`,
+      [brandId, now],
       db,
     ),
   ]);
@@ -232,10 +249,11 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
   measured.discount = around("discount", discount, discounts, 0.03, 0.01, 0.08,
     "Range: how far the weekly discount moved in 13 weeks",
     "Range: 3 points either side");
-  const views = conversion.reduce((a, r) => a + r.views, 0);
-  const purchases = conversion.reduce((a, r) => a + r.purchases, 0);
+  const lastFour = conversion.filter((r) => r.week.getTime() >= now.getTime() - 28 * 86_400_000 - WEEK);
+  const views = lastFour.reduce((a, r) => a + r.views, 0);
+  const purchases = lastFour.reduce((a, r) => a + r.purchases, 0);
   const conv = views >= 500 ? purchases / views : null;
-  const weekly = conversion.filter((r) => r.views >= 200).map((r) => r.purchases / r.views);
+  const weekly = lastFour.filter((r) => r.views >= 200).map((r) => r.purchases / r.views);
   measured.conversion =
     conv === null
       ? { value: null, worst: 0, base: 0, best: 0, basis: "Not yet: the Operator pixel counts views once Shopify is connected" }
@@ -245,7 +263,9 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
 
   // Allocation: share of store sizes in stock today, and how it has moved week to week.
   const today = instock.find((r) => r.week === null);
-  const pastWeeks = instock.filter((r) => r.week !== null && r.share !== null).map((r) => r.share!);
+  const pastWeeks = instock
+    .filter((r) => r.week !== null && r.share !== null && r.week.getTime() >= now.getTime() - SPREAD_WEEKS * WEEK)
+    .map((r) => r.share!);
   measured.instock = around("instock", today && today.pairs > 0 ? today.share : null, pastWeeks, 0.05, 0.02, 0.1,
     "Range: how far weekly in-stock moved in 26 weeks",
     "Range: 5 points either side");
@@ -260,7 +280,10 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
     "Range: 3 points either side");
 
   // Suppliers: days late.
-  const lateDays = late.map((r) => r.late).sort((a, b) => a - b);
+  const lateDays = late
+    .filter((r) => r.received_at.getTime() > now.getTime() - 365 * 86_400_000)
+    .map((r) => r.late)
+    .sort((a, b) => a - b);
   const meanLate = lateDays.length ? lateDays.reduce((a, b) => a + b, 0) / lateDays.length : null;
   const p90 = lateDays.length ? lateDays[Math.min(lateDays.length - 1, Math.floor(lateDays.length * 0.9))]! : 0;
   measured.days_late =
@@ -271,6 +294,87 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
           ...ordered(DRIVER.days_late, { worst: Math.max(p90, Math.round(meanLate) + 7), base: Math.round(meanLate * 10) / 10, best: 0 }),
           basis: `Worst: the latest tenth of ${lateDays.length} deliveries in a year. Best: on time`,
         };
+
+  // Past seasons: each assumption's value in each of the last few seasons, and
+  // worst and best from the worst and best of them.
+  const seasons = pastSeasons(now, SEASONS);
+  const firstWeek = -lookback;
+  const kOf = (d: Date) => Math.ceil((d.getTime() - thisWeek.getTime()) / WEEK);
+  const weeksIn = (season: Season) => ({ from: kOf(season.start), to: kOf(season.end) - 1 });
+  const covered = (from: number) => first !== null && from >= firstWeek && from >= Math.ceil((first.getTime() - thisWeek.getTime()) / WEEK);
+  const inSeason = (season: Season, d: Date) => d >= season.start && d < season.end;
+  const seasonValues: Partial<Record<DriverId, SeasonValue[]>> = {};
+  const add = (id: DriverId, season: Season, value: number | null) => {
+    if (value === null || !Number.isFinite(value)) return;
+    (seasonValues[id] ??= []).push({ season: season.key, value });
+  };
+  for (const season of seasons) {
+    const { from, to } = weeksIn(season);
+    // Growth on the same weeks a year before, per channel.
+    if (covered(from - 52)) {
+      for (const c of CHANNELS) {
+        const ly = sum(c, from - 52, to - 52);
+        if (ly > 0) add(`growth_${c}` as DriverId, season, sum(c, from, to) / ly - 1);
+      }
+    }
+    // Discount in stores and online.
+    if (covered(from)) {
+      let sold = 0;
+      let full = 0;
+      for (let k = from; k <= to; k++) {
+        for (const c of ["pos", "online"] as const) {
+          sold += at(c, k)?.sales ?? 0;
+          full += at(c, k)?.full ?? 0;
+        }
+      }
+      if (full > 0) add("discount", season, Math.max(0, 1 - sold / full));
+    }
+    // Store in-stock, from weekly snapshots: needs most of the season recorded.
+    const shares = instock.filter((r) => r.week !== null && r.share !== null && inSeason(season, r.week)).map((r) => r.share!);
+    if (shares.length >= 8) add("instock", season, shares.reduce((a, b) => a + b, 0) / shares.length);
+    // Online conversion, from the pixel's weekly counts.
+    const weeks = conversion.filter((r) => inSeason(season, r.week));
+    const seasonViews = weeks.reduce((a, r) => a + r.views, 0);
+    if (weeks.length >= 8 && seasonViews >= 2000) add("conversion", season, weeks.reduce((a, r) => a + r.purchases, 0) / seasonViews);
+    // Back within a year, for customers who first bought in the season.
+    const cohort = cohortMonths.filter((r) => inSeason(season, r.month));
+    const firstBuyers = cohort.reduce((a, r) => a + r.customers, 0);
+    if (cohort.length >= 5 && firstBuyers >= 100) add("repeat", season, cohort.reduce((a, r) => a + r.back, 0) / firstBuyers);
+    // Days late, for deliveries due in the season.
+    const due = late.filter((r) => inSeason(season, r.expected_at));
+    if (due.length >= 3) add("days_late", season, due.reduce((a, r) => a + r.late, 0) / due.length);
+  }
+  for (const d of DRIVERS) {
+    const m = measured[d.id];
+    if (m.value === null) continue;
+    measured[d.id] = fromSeasons(d.id, m.value, seasonValues[d.id] ?? [], m);
+  }
+
+  // How the base method would have done: at each past season's start, the same
+  // weeks a year before grown at the 13 weeks' pace then, against what sold.
+  const seasonChecks: SeasonCheck[] = [];
+  for (const season of seasons) {
+    const start = kOf(season.start);
+    const end = start + H - 1;
+    if (end > -1 || !covered(start - 52 - GROWTH_WEEKS - 1)) continue;
+    let forecast = 0;
+    let actual = 0;
+    let ok = true;
+    for (const c of CHANNELS) {
+      const ly13 = sum(c, start - GROWTH_WEEKS - 52, start - 53);
+      const now13 = sum(c, start - GROWTH_WEEKS, start - 1);
+      if (ly13 <= 0) {
+        if (now13 > 0) ok = false;
+        continue;
+      }
+      const growth = now13 / ly13 - 1;
+      for (let k = start; k <= end; k++) {
+        forecast += ((sales(c, k - 53) + sales(c, k - 52) + sales(c, k - 51)) / 3) * (1 + growth);
+        actual += sales(c, k);
+      }
+    }
+    if (ok && forecast > 0) seasonChecks.push({ season: season.key, weeks: H, forecast, actual });
+  }
 
   // Wholesale margin, last 26 weeks.
   let whSales = 0;
@@ -295,6 +399,7 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
     future,
     method,
     lastYearTotal,
+    seasonChecks,
     retailCostRatio: retail.full > 0 ? retail.cogs / retail.full : 0,
     wholesaleMargin: whSales > 0 ? (whSales - whCogs) / whSales : 0.5,
     returningShare: ret?.all_sales && Number(ret.all_sales) > 0 ? Number(ret.returning ?? 0) / Number(ret.all_sales) : 0,

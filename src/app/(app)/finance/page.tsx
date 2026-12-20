@@ -32,6 +32,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   ]);
   // Open to buy follows the base case everyone has agreed, so it looks ahead rather than repeating the last four weeks.
   const cases = runCases(scenario.input, scenario.assumptions);
+  const checks = scenario.input.seasonChecks ?? [];
+  const fmtSignedPct = (v: number) => `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
   const H = scenario.input.future.length;
 
   const total = channels.reduce(
@@ -133,13 +135,52 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             <h2 className="title">Next {H} weeks: best, base and worst case</h2>
             <p className="subtitle">
               The base case starts from the same weeks last year, grown at this year&apos;s pace, then moves with what every tab
-              measures: stock in stores, online conversion, discounts, customers coming back and suppliers&apos; deliveries. The worst
-              and best cases put every assumption at its worst or best at once; the hatched band is the range between them.
+              measures: stock in stores, online conversion, discounts, customers coming back and suppliers&apos; deliveries. Worst
+              and best come from past seasons: each assumption moves as far as its worst and best of the last four seasons were from
+              their average, all at once. The hatched band is the range between them.
             </p>
           </div>
           <span className="label">Hover a week for its figures</span>
         </div>
         <FinanceScenarios />
+        {checks.length > 0 && (
+          <div className="panel" style={{ marginTop: 16 }}>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Past season, first {H} weeks</th>
+                    <th className="right">The base case would have said</th>
+                    <th className="right">What sold</th>
+                    <th className="right">Difference</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {checks.map((c) => {
+                    const diff = c.actual / c.forecast - 1;
+                    return (
+                      <tr key={c.season}>
+                        <td>{c.season}</td>
+                        <td className="right">{fmtMoney(c.forecast)}</td>
+                        <td className="right">{fmtMoney(c.actual)}</td>
+                        <td className={`right ${Math.abs(diff) > 0.1 ? "late" : ""}`}>
+                          {diff >= 0 ? "+" : ""}
+                          {(diff * 100).toFixed(1)}%
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="muted small-text" style={{ padding: "10px 16px 14px", margin: 0 }}>
+              The base case&apos;s method, run as it would have been at the start of each past season, against what sold. It is the
+              check on the base line: over these seasons, sales landed between {fmtSignedPct(Math.min(...checks.map((c) => c.actual / c.forecast - 1)))} and{" "}
+              {fmtSignedPct(Math.max(...checks.map((c) => c.actual / c.forecast - 1)))} of it. This season&apos;s band runs from{" "}
+              {fmtSignedPct(cases.worst.totals.sales / cases.base.totals.sales - 1)} to {fmtSignedPct(cases.best.totals.sales / cases.base.totals.sales - 1)}.
+            </p>
+          </div>
+        )}
       </section>
 
       <section className="section">

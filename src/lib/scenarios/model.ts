@@ -93,7 +93,11 @@ export const DRIVER = Object.fromEntries(DRIVERS.map((d) => [d.id, d])) as Recor
 
 export type DriverValues = { worst: number; base: number; best: number };
 /** What a tab measures: the value, a worst and best found from its own results, and how they were found. */
-export type Measured = DriverValues & { value: number | null; basis: string };
+/** A measured assumption; `seasons` holds its value in each past season measured, when worst and best come from them. */
+export type Measured = DriverValues & { value: number | null; basis: string; seasons?: { season: string; value: number }[] };
+
+/** How the base case's method would have done: its forecast at a season's start against what sold. */
+export type SeasonCheck = { season: string; weeks: number; forecast: number; actual: number };
 export type Assumption = DriverValues & { pinned: boolean; updatedAt: string | null; updatedBy: string | null };
 export type Assumptions = Record<DriverId, Assumption>;
 
@@ -111,6 +115,8 @@ export type ForecastInput = {
   method: Record<Channel, "last_year" | "run_rate">;
   /** Sales in the same weeks last year, all channels. */
   lastYearTotal: number;
+  /** Past seasons, oldest first: the base method's forecast for their first weeks against the actual. */
+  seasonChecks?: SeasonCheck[];
   /** Cost of goods over full-price value, stores and online. */
   retailCostRatio: number;
   wholesaleMargin: number;
