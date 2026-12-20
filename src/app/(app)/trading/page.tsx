@@ -4,6 +4,8 @@ import { categoryTable, channelWeeks, topStyles } from "@/lib/trading/queries";
 import { Thumb } from "@/components/ProductArt";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
+export const metadata = { title: "Trading" };
+
 const CHANNEL_NAMES: Record<string, string> = { pos: "Stores", online: "Online", wholesale: "Wholesale" };
 
 export default async function TradingPage() {

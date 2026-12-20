@@ -7,7 +7,7 @@ const sans = Inter({ subsets: ["latin"], variable: "--font-sans" });
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-plex-mono" });
 
 export const metadata: Metadata = {
-  title: "Operator",
+  title: { default: "Operator", template: "%s · Operator" },
   description: "Allocation, merchandising and trading for fashion brands on Shopify.",
 };
 

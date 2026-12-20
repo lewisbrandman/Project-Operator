@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "vercel-build": "tsx scripts/deploy-setup.ts && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -16,7 +17,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed-demo": "tsx scripts/seed-demo.ts",
     "user:create": "tsx scripts/create-user.ts",
-    "jobs:work": "tsx scripts/work-jobs.ts"
+    "jobs:work": "tsx scripts/work-jobs.ts",
+    "db:deploy-setup": "tsx scripts/deploy-setup.ts"
   },
   "dependencies": {
     "next": "16.5.3",

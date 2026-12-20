@@ -7,6 +7,8 @@ import { loadScenario } from "@/lib/scenarios/load";
 import { runCases } from "@/lib/scenarios/model";
 import { saveFinanceRules } from "./actions";
 
+export const metadata = { title: "Finance" };
+
 const CHANNELS = [
   { key: "pos", label: "Stores" },
   { key: "online", label: "Online" },

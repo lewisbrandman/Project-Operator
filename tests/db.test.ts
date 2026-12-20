@@ -554,4 +554,45 @@ describe.skipIf(!url)("database flow", () => {
     shared = (await loadScenario(brandId, db.pool() as never)).assumptions;
     expect(shared.instock.pinned).toBe(false);
   });
+
+  it("moves a demo brand's history to today by whole days, leaving what people did since", async () => {
+    const { keepDemoCurrent } = await import("@/lib/demo-clock");
+    const asOf = new Date("2026-03-04T15:00:00Z"); // a Wednesday
+    const demo = (await db.queryOne<{ id: string }>(
+      `insert into brands (name, is_demo, demo_as_of) values ('Demo', true, $1) returning id`,
+      [asOf],
+    ))!.id;
+    await db.query(
+      `insert into orders (brand_id, channel, created_at) values ($1, 'online', $2), ($1, 'online', $3)`,
+      [demo, new Date("2026-03-04T14:00:00Z"), new Date("2026-03-05T09:00:00Z")],
+    );
+    await db.query(`insert into suppliers (brand_id, name, created_at) values ($1, 'Mill', $2)`, [demo, asOf]);
+    const supplier = (await db.queryOne<{ id: string }>(`select id from suppliers where brand_id = $1`, [demo]))!.id;
+    await db.query(
+      `insert into purchase_orders (brand_id, supplier_id, number, status, placed_at, expected_at, created_at)
+       values ($1, $2, 'PO-1', 'placed', '2026-02-01', '2026-04-01', $3)`,
+      [demo, supplier, asOf],
+    );
+    await db.query(`insert into inventory_snapshots (brand_id, week_start, variant_id, location_id, on_hand)
+       select $1, '2026-03-02', v.id, l.id, 3 from variants v, locations l where v.brand_id = $2 and l.brand_id = $2 limit 1`, [demo, brandId]);
+
+    // Less than a day later: nothing moves.
+    expect(await keepDemoCurrent(demo, new Date("2026-03-05T14:59:00Z"))).toBe(0);
+    // Ten and a half days later: ten whole days.
+    expect(await keepDemoCurrent(demo, new Date("2026-03-15T03:00:00Z"))).toBe(10);
+    const orders = await db.query<{ created_at: Date }>(`select created_at from orders where brand_id = $1 order by created_at`, [demo]);
+    // The demo's own order moved ten days; the one made after demo_as_of did not.
+    expect(orders.map((o) => o.created_at.toISOString())).toEqual(["2026-03-05T09:00:00.000Z", "2026-03-14T14:00:00.000Z"]);
+    const po = await db.queryOne<{ placed_at: string; expected_at: string }>(
+      `select placed_at::text, expected_at::text from purchase_orders where brand_id = $1`, [demo]);
+    expect(po).toEqual({ placed_at: "2026-02-11", expected_at: "2026-04-11" });
+    // Snapshots stay on Mondays: ten days rounds to one week.
+    const snap = await db.queryOne<{ week_start: string }>(`select week_start::text from inventory_snapshots where brand_id = $1`, [demo]);
+    if (snap) expect(snap.week_start).toBe("2026-03-09");
+    const brand = await db.queryOne<{ demo_as_of: Date; demo_days_moved: number }>(`select demo_as_of, demo_days_moved from brands where id = $1`, [demo]);
+    expect(brand!.demo_as_of.toISOString()).toBe("2026-03-14T15:00:00.000Z");
+    expect(brand!.demo_days_moved).toBe(10);
+    // Brands that are not demos never move.
+    expect(await keepDemoCurrent(brandId, new Date("2030-01-01T00:00:00Z"))).toBe(0);
+  });
 });

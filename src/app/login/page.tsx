@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { authenticate, createSession, getSession } from "@/lib/auth";
 
+export const metadata = { title: "Sign in" };
+
 async function signIn(formData: FormData) {
   "use server";
   const email = String(formData.get("email") ?? "");

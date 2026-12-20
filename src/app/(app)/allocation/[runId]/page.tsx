@@ -6,6 +6,8 @@ import { fmt1, fmtDate, fmtInt } from "@/lib/format";
 import { approve, discard, saveLine } from "../actions";
 import { Thumb } from "@/components/ProductArt";
 
+export const metadata = { title: "Allocation run" };
+
 const PAGE_SIZE = 150;
 
 // Sizes in wearing order (XS before S before M), then anything else alphabetically.

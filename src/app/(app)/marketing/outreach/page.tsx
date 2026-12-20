@@ -6,6 +6,8 @@ import { customerTotals, type FrontDoorRow as FrontDoorRowData, frontDoors, list
 import { regionName } from "@/lib/merch/regions";
 import { MarketingViews } from "../MarketingViews";
 
+export const metadata = { title: "Outreach" };
+
 const fmtDay = (d: Date) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const times = (v: number) => `×${v.toFixed(2)}`;
 

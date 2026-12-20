@@ -5,6 +5,8 @@ import { fmtDate, fmtInt } from "@/lib/format";
 import { startFirstAllocation, startReplenishment } from "./actions";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
+export const metadata = { title: "Allocation" };
+
 const STATUS: Record<string, { text: string; dot: string }> = {
   in_review: { text: "In review", dot: "warn" },
   approved: { text: "Sending to Shopify", dot: "warn" },

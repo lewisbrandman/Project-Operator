@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { query, queryOne } from "./db";
 import { randomToken, sha256Hex, verifyPassword } from "./crypto";
+import { daysBehind, keepDemoCurrent } from "./demo-clock";
+import { clearScenarioCache } from "./scenarios/load";
 
 const COOKIE_NAME = "operator_session";
 const SESSION_DAYS = 14;
@@ -13,6 +15,8 @@ export type Session = {
   brandId: string;
   brandName: string;
   isDemoBrand: boolean;
+  /** For a demo brand: the moment its made-up data reads as of. */
+  demoAsOf: Date | null;
   role: "owner" | "admin" | "member";
 };
 
@@ -61,9 +65,10 @@ export async function getSession(): Promise<Session | null> {
     brand_id: string;
     brand_name: string;
     is_demo: boolean;
+    demo_as_of: Date | null;
     role: Session["role"];
   }>(
-    `select s.user_id, u.email, u.name, s.brand_id, b.name as brand_name, b.is_demo, m.role
+    `select s.user_id, u.email, u.name, s.brand_id, b.name as brand_name, b.is_demo, b.demo_as_of, m.role
        from sessions s
        join users u on u.id = s.user_id
        join brands b on b.id = s.brand_id
@@ -79,6 +84,7 @@ export async function getSession(): Promise<Session | null> {
     brandId: row.brand_id,
     brandName: row.brand_name,
     isDemoBrand: row.is_demo,
+    demoAsOf: row.demo_as_of,
     role: row.role,
   };
 }
@@ -87,6 +93,12 @@ export async function getSession(): Promise<Session | null> {
 export async function requireSession(): Promise<Session> {
   const session = await getSession();
   if (!session) redirect("/login");
+  // A demo's made-up history moves to today once a day has passed. Every page
+  // and the layout come through here, and the brand row is locked while it
+  // moves, so nothing reads it halfway.
+  if (session.isDemoBrand && session.demoAsOf && daysBehind(session.demoAsOf) >= 1) {
+    if (await keepDemoCurrent(session.brandId)) clearScenarioCache(session.brandId);
+  }
   return session;
 }
 

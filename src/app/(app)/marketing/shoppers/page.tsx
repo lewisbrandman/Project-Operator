@@ -4,6 +4,8 @@ import { fmt1, fmtInt, fmtPct } from "@/lib/format";
 import { HOLDOUT_PCT, KEEP_DAYS, sitePatterns } from "@/lib/marketing/visits";
 import { MarketingViews } from "../MarketingViews";
 
+export const metadata = { title: "Shoppers on the site" };
+
 const pct1 = (v: number) => `${(v * 100).toFixed(1)}%`;
 const times = (v: number) => `×${v >= 10 ? v.toFixed(1) : v.toFixed(2)}`;
 const cents = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });

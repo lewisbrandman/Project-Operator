@@ -30,9 +30,16 @@ export type Env = z.infer<typeof schema>;
 
 let cached: Env | undefined;
 
+/** On Vercel, the public address defaults to the project's production domain. */
+function withHostDefaults(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (source.APP_URL) return source;
+  const host = source.VERCEL_PROJECT_PRODUCTION_URL || source.VERCEL_URL;
+  return host ? { ...source, APP_URL: `https://${host}` } : source;
+}
+
 export function env(): Env {
   if (!cached) {
-    const parsed = schema.safeParse(process.env);
+    const parsed = schema.safeParse(withHostDefaults(process.env));
     if (!parsed.success) {
       const missing = parsed.error.issues.map((i) => i.path.join(".")).join(", ");
       throw new Error(`Invalid environment: ${missing}. See .env.example.`);

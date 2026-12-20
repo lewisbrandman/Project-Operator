@@ -10,6 +10,8 @@ import { purchaseOrders, supplierActivity, supplierList, supplierStyles } from "
 import { advanceOrder, moveOrderDate, newPurchaseOrder, updateSupplier } from "../actions";
 import { countryName, dueText, onTimeDot } from "../shared";
 
+export const metadata = { title: "Supplier" };
+
 const NEXT_TEXT: Record<string, string> = { placed: "Place", in_production: "In production", shipped: "Shipped", received: "Received" };
 
 function describe(a: { action: string; details: Record<string, unknown> }) {

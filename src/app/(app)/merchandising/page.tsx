@@ -14,6 +14,8 @@ import type { Call, MerchPolicy, RankedItem } from "@/lib/merch/types";
 import { clearOverride, saveRules, setOverride } from "./actions";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
+export const metadata = { title: "Merchandising" };
+
 const PAGE_SIZE = 100;
 const CALLS: Record<Call, { label: string; dot: string; tip: string }> = {
   push: { label: "Push", dot: "good", tip: "Selling fast and in stock: give it the best places and the ad budget" },

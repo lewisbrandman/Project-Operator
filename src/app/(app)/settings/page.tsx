@@ -5,6 +5,8 @@ import { query, queryOne } from "@/lib/db";
 import { fmtDate, fmtInt } from "@/lib/format";
 import { connectShop, syncNow, updateLocation, updatePolicy } from "./actions";
 
+export const metadata = { title: "Settings" };
+
 const ERRORS: Record<string, string> = {
   invalid_shop: "That doesn't look like a Shopify store address. Use your-store.myshopify.com.",
   invalid_callback: "Shopify's reply couldn't be verified. Try connecting again.",

@@ -10,6 +10,7 @@ import { ingestInventory, ingestOrderWebhook, ingestOrders, ingestProducts, snap
 import { classifyLocation } from "./mappers";
 import { BULK_INVENTORY, BULK_PRODUCTS, LOCATIONS, bulkOrdersSince } from "./queries";
 import type { ShopRecord } from "./tokens";
+import { keepAllDemosCurrent } from "../demo-clock";
 
 /**
  * How far back the first sync reads orders: three years, so the customer-base
@@ -195,6 +196,8 @@ export async function runNightly() {
     `select id, brand_id from shops where uninstalled_at is null and access_token_enc is not null`,
   );
   for (const shop of shops) await enqueueJob("shopify.sync", { shopId: shop.id }, { brandId: shop.brand_id });
+  // Demo brands move to today first, so their made-up visits are not purged as old.
+  await keepAllDemosCurrent();
   // Anonymous visits are kept 30 days, no longer.
   await purgeOldVisits();
 }

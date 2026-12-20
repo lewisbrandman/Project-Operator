@@ -7,6 +7,8 @@ import { createSupplier } from "./actions";
 import { countryName, dueText, onTimeDot } from "./shared";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
+export const metadata = { title: "Suppliers" };
+
 export default async function SuppliersPage() {
   const session = await requireSession();
   const [suppliers, open] = await Promise.all([supplierList(session.brandId), purchaseOrders(session.brandId, { open: true })]);

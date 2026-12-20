@@ -348,6 +348,9 @@ async function main() {
     await query(`insert into merch_overrides (brand_id, product_id, action, note) values ($1, $2, 'pin', 'Launch week')`, [brandId, pinned.id]);
   }
 
+  // The made-up history reads as of now; the demo clock moves it forward each day after.
+  await query(`update brands set demo_as_of = $2, demo_days_moved = 0 where id = $1`, [brandId, now]);
+
   const password = process.env.DEMO_PASSWORD || randomToken(12);
   const user = await queryOne<{ id: string }>(
     `insert into users (email, name, password_hash) values ($1, 'Demo User', $2)

@@ -1,0 +1,78 @@
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { Client } from "pg";
+import { hashPassword, verifyPassword } from "../src/lib/crypto";
+import { migrate } from "./migrate";
+
+/**
+ * Runs before each build on the host (npm run vercel-build):
+ * 1. applies new migrations;
+ * 2. on a brand-new database, loads the Psycho Bunny demo (made-up numbers on
+ *    the real catalog), unless DEMO_SEED=0;
+ * 3. keeps the demo sign-in's password equal to DEMO_PASSWORD, so changing that
+ *    setting and redeploying changes the password.
+ * Migrations and the seed use the direct connection when the host gives one
+ * (Neon's DATABASE_URL_UNPOOLED), since a pooler is meant for short queries.
+ */
+const DEMO_EMAIL = "demo@operator.test";
+const DEMO_BRAND = "Psycho Bunny (demo numbers)";
+
+async function main() {
+  const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+  if (!url) {
+    console.log("deploy-setup: no DATABASE_URL, skipping database setup.");
+    return;
+  }
+  await migrate(url);
+
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ n: number }>(`select count(*)::int as n from brands`);
+    if (rows[0]!.n === 0 && process.env.DEMO_SEED !== "0") {
+      console.log("deploy-setup: empty database, loading the demo brand (takes a few minutes)...");
+      const result = spawnSync(
+        path.join(__dirname, "../node_modules/.bin/tsx"),
+        [
+          path.join(__dirname, "seed-demo.ts"),
+          "--catalog",
+          path.join(__dirname, "../db/demo/psycho-bunny.json"),
+          "--brand",
+          DEMO_BRAND,
+          "--email",
+          DEMO_EMAIL,
+        ],
+        { cwd: path.join(__dirname, ".."), env: { ...process.env, DATABASE_URL: url }, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+      );
+      // Never echo a generated password into the build log.
+      const out = `${result.stdout ?? ""}${result.stderr ?? ""}`
+        .split("\n")
+        .filter((l) => !/password/i.test(l))
+        .join("\n");
+      console.log(out);
+      if (result.status !== 0) throw new Error("Demo seed failed");
+    }
+
+    const password = process.env.DEMO_PASSWORD;
+    if (password) {
+      const user = await client.query<{ id: string; password_hash: string }>(
+        `select id, password_hash from users where email = $1`,
+        [DEMO_EMAIL],
+      );
+      const row = user.rows[0];
+      if (row && !(await verifyPassword(password, row.password_hash))) {
+        await client.query(`update users set password_hash = $2 where id = $1`, [row.id, await hashPassword(password)]);
+        console.log(`deploy-setup: demo sign-in (${DEMO_EMAIL}) now uses DEMO_PASSWORD.`);
+      }
+    } else {
+      console.log("deploy-setup: DEMO_PASSWORD is not set; the demo sign-in keeps its current password.");
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
