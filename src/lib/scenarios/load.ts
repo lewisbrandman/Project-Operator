@@ -191,7 +191,7 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
     method[c] = hasLastYear ? "last_year" : "run_rate";
     if (!hasLastYear) {
       measured[id] = {
-        ...around(id, 0, [], 0.1, 0, 0, "", "No last year yet: starts from the last 8 weeks; range 10 points either side"),
+        ...around(id, 0, [], 0.1, 0, 0, "", "No last year yet · ±10 pts"),
       };
       continue;
     }
@@ -201,8 +201,8 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
       if (ly > 0) moves.push(sum(c, end - 3, end) / ly - 1);
     }
     measured[id] = around(id, now13 / ly13 - 1, moves, 0.1, 0.03, 0.25,
-      "Range: how far 4-week growth has swung in 26 weeks",
-      "Range: 10 points either side");
+      "Range: 26-week swing",
+      "Range: ±10 pts");
   }
 
   const future = Array.from({ length: H }, (_, k) => ({
@@ -247,8 +247,8 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
   }
   const discount = retail.full > 0 ? Math.max(0, 1 - retail.sales / retail.full) : null;
   measured.discount = around("discount", discount, discounts, 0.03, 0.01, 0.08,
-    "Range: how far the weekly discount moved in 13 weeks",
-    "Range: 3 points either side");
+    "Range: 13-week swing",
+    "Range: ±3 pts");
   const lastFour = conversion.filter((r) => r.week.getTime() >= now.getTime() - 28 * 86_400_000 - WEEK);
   const views = lastFour.reduce((a, r) => a + r.views, 0);
   const purchases = lastFour.reduce((a, r) => a + r.purchases, 0);
@@ -256,10 +256,10 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
   const weekly = lastFour.filter((r) => r.views >= 200).map((r) => r.purchases / r.views);
   measured.conversion =
     conv === null
-      ? { value: null, worst: 0, base: 0, best: 0, basis: "Not yet: the Operator pixel counts views once Shopify is connected" }
+      ? { value: null, worst: 0, base: 0, best: 0, basis: "Needs site visits" }
       : weekly.length >= 4
-        ? around("conversion", conv, weekly, conv * 0.1, conv * 0.05, conv * 0.25, "Range: how far weekly conversion moved in 4 weeks", "")
-        : around("conversion", conv, [], conv * 0.1, 0, 0, "", "Under 4 weeks of views: range a tenth either side");
+        ? around("conversion", conv, weekly, conv * 0.1, conv * 0.05, conv * 0.25, "Range: 4-week swing", "")
+        : around("conversion", conv, [], conv * 0.1, 0, 0, "", "Range: ±10%");
 
   // Allocation: share of store sizes in stock today, and how it has moved week to week.
   const today = instock.find((r) => r.week === null);
@@ -267,8 +267,8 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
     .filter((r) => r.week !== null && r.share !== null && r.week.getTime() >= now.getTime() - SPREAD_WEEKS * WEEK)
     .map((r) => r.share!);
   measured.instock = around("instock", today && today.pairs > 0 ? today.share : null, pastWeeks, 0.05, 0.02, 0.1,
-    "Range: how far weekly in-stock moved in 26 weeks",
-    "Range: 5 points either side");
+    "Range: 26-week swing",
+    "Range: ±5 pts");
 
   // Marketing: back within a year.
   const cohorts = repeat.filter((r) => r.back !== null);
@@ -276,8 +276,8 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
   const recentCustomers = recent.reduce((a, r) => a + r.customers, 0);
   const back = recentCustomers > 0 ? recent.reduce((a, r) => a + r.back * r.customers, 0) / recentCustomers : null;
   measured.repeat = around("repeat", back, cohorts.map((r) => r.back), 0.03, 0.02, 0.08,
-    "Range: how far it differs between quarterly groups of new customers",
-    "Range: 3 points either side");
+    "Range: quarterly cohorts",
+    "Range: ±3 pts");
 
   // Suppliers: days late.
   const lateDays = late
@@ -288,11 +288,11 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
   const p90 = lateDays.length ? lateDays[Math.min(lateDays.length - 1, Math.floor(lateDays.length * 0.9))]! : 0;
   measured.days_late =
     meanLate === null
-      ? { value: 0, worst: 14, base: 0, best: 0, basis: "No deliveries in the last year: worst starts at 14 days" }
+      ? { value: 0, worst: 14, base: 0, best: 0, basis: "No deliveries yet · worst 14 days" }
       : {
           value: meanLate,
           ...ordered(DRIVER.days_late, { worst: Math.max(p90, Math.round(meanLate) + 7), base: Math.round(meanLate * 10) / 10, best: 0 }),
-          basis: `Worst: the latest tenth of ${lateDays.length} deliveries in a year. Best: on time`,
+          basis: `Worst: latest tenth of ${lateDays.length} deliveries`,
         };
 
   // Past seasons: each assumption's value in each of the last few seasons, and

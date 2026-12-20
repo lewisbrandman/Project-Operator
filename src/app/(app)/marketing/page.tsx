@@ -1,12 +1,11 @@
 import { COHORT_RAMP, CurveLine, NO_RECORD, StackedBars } from "@/components/Charts";
 import { requireSession } from "@/lib/auth";
 import { fmt1, fmtInt, fmtMoney, fmtPct } from "@/lib/format";
-import { AUDIT_COHORT_AGES, auditPeriods, auditSpan, type Group, newVsExisting, quarterCohorts, revenueByCohort, secondOrderCurve, valueByDecile } from "@/lib/marketing/audit";
+import { AUDIT_COHORT_AGES, customerBase, type Group, type revenueByCohort } from "@/lib/marketing/audit";
 import { secondOrderSchedule } from "@/lib/marketing/customers";
 import { loadModel } from "@/lib/marketing/queries";
 import { MarketingViews } from "./MarketingViews";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
-import { peopleStats } from "@/lib/marketing/identity";
 
 export const metadata = { title: "Customer base" };
 
@@ -23,19 +22,13 @@ const BENCHMARK = { reorderWithinYear: 0.26 };
 
 export default async function CustomerBasePage() {
   const session = await requireSession();
-  const now = new Date();
-  const span = await auditSpan(session.brandId);
-  const periods = auditPeriods(now, span.first);
+  const [base, model] = await Promise.all([customerBase(session.brandId), loadModel(session.brandId)]);
+  const { periods } = base;
 
   const header = (
     <div className="section-head">
       <div>
         <h1 className="display">Customer base</h1>
-        <p className="subtitle">
-          The customer-base audit: who bought, how unevenly their value is spread, whether sales grew through new customers or returning ones,
-          and how long a second order takes. The outreach and site rules take their thresholds from here. Store and online orders by Shopify
-          customer id, net of discounts and refunds; wholesale is left out.
-        </p>
       </div>
       <div style={{ textAlign: "right" }}>
         <MarketingViews on="base" />
@@ -52,23 +45,12 @@ export default async function CustomerBasePage() {
     return (
       <>
         {header}
-        <div className="panel empty">
-          The audit needs at least 26 weeks of store and online orders to set two periods side by side. The first sync reads three years
-          where Shopify allows it.
-        </div>
+        <div className="panel empty">Needs 26 weeks of store and online orders.</div>
       </>
     );
   }
 
-  const [deciles, split, curve, cohorts, layers, model, people] = await Promise.all([
-    valueByDecile(session.brandId, periods.current),
-    newVsExisting(session.brandId, periods),
-    secondOrderCurve(session.brandId, now),
-    quarterCohorts(session.brandId, now, span.first),
-    revenueByCohort(session.brandId, now, span.first),
-    loadModel(session.brandId),
-    peopleStats(session.brandId),
-  ]);
+  const { deciles, split, curve, cohorts, layers, people } = base;
   const { current: cur, previous: prev } = split;
   const total = (p: typeof cur) => p.new.revenue + p.existing.revenue + p.unidentified;
   const salesChange = change(total(cur), total(prev));
@@ -105,7 +87,7 @@ export default async function CustomerBasePage() {
           <div className="value">{curve ? fmtPct(curve.share) : "—"}</div>
           <div className="delta">
             {curve
-              ? `Of ${fmtInt(curve.customers)} customers whose first order is that old${curve.horizon === 365 ? ` · apparel benchmark about ${fmtPct(BENCHMARK.reorderWithinYear)}` : ""}`
+              ? `Of ${fmtInt(curve.customers)} customers${curve.horizon === 365 ? ` · apparel about ${fmtPct(BENCHMARK.reorderWithinYear)}` : ""}`
               : "Not enough history yet"}
           </div>
         </div>
@@ -114,7 +96,7 @@ export default async function CustomerBasePage() {
           <div className="value">{curve?.median === null || !curve ? "—" : `${Math.round(curve.median)} days`}</div>
           <div className="delta">
             {curve?.p25 != null && curve.p90 != null
-              ? `A quarter of second orders come within ${Math.round(curve.p25)} days, nine in ten within ${Math.round(curve.p90)}`
+              ? `A quarter by day ${Math.round(curve.p25)} · nine in ten by day ${Math.round(curve.p90)}`
               : "No second orders yet"}
           </div>
         </div>
@@ -131,27 +113,20 @@ export default async function CustomerBasePage() {
             Sales with no customer record
           </div>
           <div className="value">{fmtPct(noRecordShare)}</div>
-          <div className="delta">Mostly store sales with no customer taken at the till. Those buyers look new or lapsed to every view here</div>
+          <div className="delta">Mostly store sales with no customer taken at the till</div>
         </div>
       </div>
 
       <section className="section" id="people">
         <div className="section-head">
-          <div>
-            <h2 className="title">One customer per person</h2>
-            <p className="subtitle">
-              One person can hold several customer records: a second record made at the till under a name spelled another way, a guest
-              checkout, a record in another store. Records that share an email or a phone are one person, and every figure on this tab
-              counts people. Names are never used to match, and the email and phone are kept only as keys made with this brand&apos;s own
-              salt, which match the same address again but can&apos;t be turned back into it.
-            </p>
-          </div>
+          <h2 className="title">One customer per person</h2>
+          <span className="label">Joined by email or phone, never by name</span>
         </div>
         <div className="tiles">
           <div className="tile">
             <div className="label">Customer records</div>
             <div className="value">{fmtInt(people.records)}</div>
-            <div className="delta">With store or online orders, guest checkouts included</div>
+            <div className="delta">Guest checkouts included</div>
           </div>
           <div className="tile">
             <div className="label">People</div>
@@ -164,7 +139,7 @@ export default async function CustomerBasePage() {
             <div className="label">Records joined to a person</div>
             <div className="value">{fmtInt(people.merged)}</div>
             <div className="delta">
-              {fmtInt(people.byEmail)} by the same email · {fmtInt(people.byPhone)} by phone, where the email differed
+              {fmtInt(people.byEmail)} by email · {fmtInt(people.byPhone)} by phone
             </div>
           </div>
           <div className="tile">
@@ -175,8 +150,8 @@ export default async function CustomerBasePage() {
             <div className="value">{people.records ? fmtPct(people.withoutKeys / people.records) : "—"}</div>
             <div className="delta">
               {people.withoutKeys === people.records && people.records
-                ? "Matching is off: turn on email and phone matching in Settings, once Shopify allows it"
-                : `${fmtInt(people.guestOrdersMatched)} guest checkout orders now count with a known customer`}
+                ? "Matching is off: turn it on in Settings"
+                : `${fmtInt(people.guestOrdersMatched)} guest orders matched`}
             </div>
           </div>
         </div>
@@ -184,8 +159,8 @@ export default async function CustomerBasePage() {
 
       <section className="section">
         <div className="section-head">
-          <h2 className="title">One year: how unevenly value is spread</h2>
-          <span className="label">Customers ranked by what they spent {thisLabel.toLowerCase()}, in ten equal groups</span>
+          <h2 className="title">Where the value sits</h2>
+          <span className="label">Customers by spend, {thisLabel.toLowerCase()}, in tenths</span>
         </div>
         <div className="panel table-wrap">
           <table className="middle">
@@ -216,17 +191,11 @@ export default async function CustomerBasePage() {
             </tbody>
           </table>
         </div>
-        <p className="small-text muted" style={{ marginTop: 10, maxWidth: "90ch" }}>
-          {fmtMoney(deciles.revenue)} from customers on file. Another {fmtMoney(deciles.unidentified)} ({fmtPct(noRecordShare)} of store and
-          online sales) has no customer record and can&apos;t be placed in a group. The top tenth is who Early access and Loyalist picks are for;
-          the bottom half is where paid outreach earns least.
-        </p>
       </section>
 
       <section className="section">
         <div className="section-head">
-          <h2 className="title">Two years side by side: new customers or returning ones?</h2>
-          <span className="label">New: first order on file falls in the period · returning: ordered before it</span>
+          <h2 className="title">New or returning</h2>
         </div>
         <div className="panel table-wrap">
           <table className="middle">
@@ -264,23 +233,12 @@ export default async function CustomerBasePage() {
             </tbody>
           </table>
         </div>
-        <p className="small-text muted" style={{ marginTop: 10, maxWidth: "90ch" }}>
-          Sales {total(cur) >= total(prev) ? "rose" : "fell"} {fmtMoney(Math.abs(total(cur) - total(prev)))}: {signed(cur.new.revenue - prev.new.revenue)} from
-          new customers, {signed(cur.existing.revenue - prev.existing.revenue)} from returning ones and {signed(cur.unidentified - prev.unidentified)} with
-          no record. Sales are customers × orders each × spend per order, so the rows show which of the three moved.
-          {periods.priorWeeks < periods.weeks
-            ? ` Only ${periods.priorWeeks} weeks of orders sit before ${lastLabel.toLowerCase()}, so some of its "new" customers had bought before.`
-            : ""}
-        </p>
       </section>
 
       {curve ? (
         <section className="section">
           <div className="section-head">
-            <h2 className="title">One cohort over time: how long a second order takes</h2>
-            <span className="label">
-              Customers whose first order is at least {curve.horizon} days old · share with a second order by each day
-            </span>
+            <h2 className="title">Time to a second order</h2>
           </div>
           <div className="two-col chart-row">
             <CurveLine
@@ -297,22 +255,22 @@ export default async function CustomerBasePage() {
               xLabel={(d) => `By day ${d}`}
             />
             <div className="panel" style={{ padding: "18px 22px" }}>
-              <p className="small-text">
-                <strong>{fmtPct(curve.share)}</strong> of these customers placed a second order within {curve.horizon} days. Half of those who did
-                came back within <strong>{curve.median === null ? "—" : Math.round(curve.median)} days</strong>, three in four within{" "}
-                {curve.p75 === null ? "—" : Math.round(curve.p75)}.
-              </p>
-              {schedule ? (
-                <p className="small-text">
-                  <strong>The Second order rule</strong> sends its first message at day {schedule.first}, this brand&apos;s median gap, and
-                  {schedule.twoMessages ? ` a second at day ${schedule.second}` : " no second, since the gap runs past"}. A one-order customer is
-                  counted lapsed after day {schedule.stop}, when nine in ten second orders have come.
-                </p>
-              ) : null}
-              <p className="small-text muted">
-                Benchmarks for apparel, from vendor panels rather than peer-reviewed work: about {fmtPct(BENCHMARK.reorderWithinYear)} buy again
-                within 12 months, and the median gap is 15 to 27 days. This brand&apos;s own curve replaces them.
-              </p>
+              <dl className="facts">
+                <dt>Back within {curve.horizon} days</dt>
+                <dd>{fmtPct(curve.share)}</dd>
+                <dt>Median gap</dt>
+                <dd>{curve.median === null ? "—" : `${Math.round(curve.median)} days`}</dd>
+                <dt>Three in four by</dt>
+                <dd>{curve.p75 === null ? "—" : `day ${Math.round(curve.p75)}`}</dd>
+                {schedule ? (
+                  <>
+                    <dt>Second order messages</dt>
+                    <dd>Day {schedule.first}{schedule.twoMessages ? ` and ${schedule.second}` : ""}</dd>
+                    <dt>Lapsed after</dt>
+                    <dd>Day {schedule.stop}</dd>
+                  </>
+                ) : null}
+              </dl>
             </div>
           </div>
         </section>
@@ -321,8 +279,8 @@ export default async function CustomerBasePage() {
       {cohorts.length ? (
         <section className="section">
           <div className="section-head">
-            <h2 className="title">Cohorts compared at the same age</h2>
-            <span className="label">By the quarter of their first order · blank until every customer in the quarter is that old</span>
+            <h2 className="title">Cohorts at the same age</h2>
+            <span className="label">By quarter of first order</span>
           </div>
           <div className="panel table-wrap">
             <table>
@@ -365,21 +323,15 @@ export default async function CustomerBasePage() {
               </tbody>
             </table>
           </div>
-          <p className="small-text muted" style={{ marginTop: 10, maxWidth: "90ch" }}>
-            Newest first. Read across a row for how a cohort fades, and down a column to see whether newer customers are better or worse than
-            older ones at the same age. The first six months on file are left out, since their first orders include customers who bought
-            before the history begins. Predicted value falls with age because older cohorts have already spent much of theirs.
-          </p>
         </section>
       ) : null}
 
       {layers ? (
         <section className="section">
           <div className="section-head">
-            <h2 className="title">The whole base over time: whose sales are they?</h2>
+            <h2 className="title">Sales by when the customer first bought</h2>
             <span className="label">
-              Each month&apos;s store and online sales, by when the customer first bought · {monthLong(layers.months[0]!.month)} to{" "}
-              {monthLong(layers.months[layers.months.length - 1]!.month)}
+              {monthLong(layers.months[0]!.month)} to {monthLong(layers.months[layers.months.length - 1]!.month)}
             </span>
           </div>
           <div className="two-col chart-row">
@@ -411,15 +363,16 @@ function LayerNotes({ layers }: { layers: NonNullable<Awaited<ReturnType<typeof 
   const none = last.values[k - 1]!;
   return (
     <div className="panel" style={{ padding: "18px 22px" }}>
-      <p className="small-text">
-        In {monthLong(last.month)}, <strong>{fmtPct(newest / sum)}</strong> of sales came from customers who first bought in the latest
-        half-year, <strong>{fmtPct(earlier / sum)}</strong> from customers who started earlier, and {fmtPct(none / sum)} had no customer record.
-      </p>
-      <p className="small-text">
-        Each band is the customers who first bought in that half-year. A band that thins fast is customers who don&apos;t come back, which is
-        what the Second order rule works on. A business carried by its newest band has to keep buying new customers to grow.
-      </p>
-      <p className="small-text muted">Hover a bar for each band&apos;s sales.</p>
+      <dl className="facts">
+        <dt>{monthLong(last.month)}</dt>
+        <dd />
+        <dt>Newest half-year&apos;s customers</dt>
+        <dd>{fmtPct(newest / sum)}</dd>
+        <dt>Earlier customers</dt>
+        <dd>{fmtPct(earlier / sum)}</dd>
+        <dt>No customer record</dt>
+        <dd>{fmtPct(none / sum)}</dd>
+      </dl>
     </div>
   );
 }

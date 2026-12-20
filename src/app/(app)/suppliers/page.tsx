@@ -25,10 +25,6 @@ export default async function SuppliersPage() {
       <div className="section-head">
         <div>
           <h1 className="display">Who makes it</h1>
-          <p className="subtitle">
-            Every supplier with their terms, their delivery record and how their styles are selling, kept current by each order you
-            place, ship and receive.
-          </p>
         </div>
       </div>
 

@@ -67,6 +67,19 @@ async function main() {
     } else {
       console.log("deploy-setup: DEMO_PASSWORD is not set; the demo sign-in keeps its current password.");
     }
+
+    // Slow summaries worked out now, so the first visit after a deploy opens at once.
+    try {
+      const started = Date.now();
+      const { warmPageCaches } = await import("../src/lib/warm");
+      await warmPageCaches();
+      console.log(`deploy-setup: summaries ready in ${Math.round((Date.now() - started) / 1000)} s.`);
+    } catch (error) {
+      console.log("deploy-setup: could not prepare summaries now; they are worked out on first visit.", error);
+    } finally {
+      const { closePool } = await import("../src/lib/db");
+      await closePool();
+    }
   } finally {
     await client.end();
   }

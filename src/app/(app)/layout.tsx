@@ -14,7 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="shell">
       <header className="topbar">
-        <Link href="/trading" className="wordmark" aria-label="Operator, home">
+        <Link href="/hub" className="wordmark" aria-label="Operator, home">
           [operator]
         </Link>
         <div className="topbar-right">

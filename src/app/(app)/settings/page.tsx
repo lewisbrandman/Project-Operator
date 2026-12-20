@@ -186,10 +186,6 @@ export default async function SettingsPage({
         <div className="section-head">
           <div>
             <h2 className="title">Allocation rules</h2>
-            <p className="subtitle">
-              A store is topped up to its maximum when its stock plus anything in transit falls below its minimum. Core
-              sizes never drop below the display minimum.
-            </p>
           </div>
         </div>
         <form action={updatePolicy} className="panel" style={{ padding: 22, display: "grid", gap: 24 }}>

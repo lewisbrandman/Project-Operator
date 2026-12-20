@@ -2,6 +2,7 @@ import { audit } from "../audit";
 import { query, queryOne } from "../db";
 import { env } from "../env";
 import { enqueueJob, type Job } from "../jobs";
+import { warmPageCaches } from "../warm";
 import { purgeOldVisits } from "../marketing/visits";
 import { ensureRegions } from "../merch/load";
 import { fetchBulkStatus, startBulkQuery, streamJsonl, type BulkKind } from "./bulk";
@@ -200,4 +201,6 @@ export async function runNightly() {
   await keepAllDemosCurrent();
   // Anonymous visits are kept 30 days, no longer.
   await purgeOldVisits();
+  // Slow summaries ready before anyone opens a tab.
+  await warmPageCaches();
 }

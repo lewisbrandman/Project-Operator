@@ -1,4 +1,6 @@
 import { query, queryOne, type Queryable } from "@/lib/db";
+import { cached } from "@/lib/page-cache";
+import { peopleStats } from "./identity";
 
 /*
  * The customer-base audit (Fader, Hardie and Ross, 2022): five views of who
@@ -266,4 +268,32 @@ export async function revenueByCohort(brandId: string, now: Date, first: Date | 
     bands,
     months: [...byMonth.entries()].map(([t, values]) => ({ month: new Date(t), values: values.map((v) => Math.round(v)) })),
   };
+}
+
+/** Everything the Customer base view shows, worked out at one moment. */
+export async function customerBaseNow(brandId: string, now = new Date(), db?: Queryable) {
+  const span = await auditSpan(brandId, db);
+  const periods = auditPeriods(now, span.first);
+  if (!periods) return { now, periods: null } as const;
+  const [deciles, split, curve, cohorts, layers, people] = await Promise.all([
+    valueByDecile(brandId, periods.current, db),
+    newVsExisting(brandId, periods, db),
+    secondOrderCurve(brandId, now, db),
+    quarterCohorts(brandId, now, span.first, db),
+    revenueByCohort(brandId, now, span.first, undefined, db),
+    peopleStats(brandId, db),
+  ]);
+  return { now, periods, deciles, split, curve, cohorts, layers, people } as const;
+}
+
+export type CustomerBase = Awaited<ReturnType<typeof customerBaseNow>>;
+
+/** The Customer base view from the kept copy: worked out again each day, or after six hours. */
+export async function customerBase(brandId: string, db?: Queryable): Promise<CustomerBase> {
+  const now = new Date();
+  return cached(brandId, "customer-base", () => customerBaseNow(brandId, new Date(), db), {
+    version: now.toISOString().slice(0, 10),
+    maxAgeMs: 6 * 3600_000,
+    db,
+  });
 }

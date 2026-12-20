@@ -21,11 +21,6 @@ export default async function ShoppersPage() {
     <div className="section-head">
       <div>
         <h1 className="display">Shoppers on the site</h1>
-        <p className="subtitle">
-          Anonymous visits, from the Operator pixel, for shoppers who allow analytics: what they look at first, what they go on to buy, and
-          whether ordering the site for each shopper sells more. A shopper is a hashed browser id, never a name or email, and visits are
-          deleted after {KEEP_DAYS} days.
-        </p>
       </div>
       <MarketingViews on="shoppers" />
     </div>
@@ -35,7 +30,7 @@ export default async function ShoppersPage() {
     return (
       <>
         {header}
-        <div className="panel empty">No visits yet. They appear once the Operator pixel is on and shoppers who allow analytics browse the store.</div>
+        <div className="panel empty">No visits yet. Needs the Operator pixel.</div>
       </>
     );
   }
@@ -83,7 +78,7 @@ export default async function ShoppersPage() {
       <section className="section">
         <div className="section-head">
           <h2 className="title">Is ordering the site for each shopper working?</h2>
-          <span className="label">One shopper in ten is held back on the region&apos;s order, chosen at random and kept there</span>
+          <span className="label">One in ten held back</span>
         </div>
         <div className="panel table-wrap">
           <table>
@@ -97,7 +92,7 @@ export default async function ShoppersPage() {
             </thead>
             <tbody>
               <tr>
-                <td>Their own order: what goes with what they viewed, then their favourite categories</td>
+                <td>Personal order</td>
                 <td className="right">{fmtInt(p.ruled.visits)}</td>
                 <td className="right">{pct1(ruledRate)}</td>
                 <td className="right">{p.ruled.visits ? cents.format(p.ruled.revenue / p.ruled.visits) : "—"}</td>
@@ -111,11 +106,10 @@ export default async function ShoppersPage() {
             </tbody>
           </table>
         </div>
-        <p className="small-text muted" style={{ marginTop: 10, maxWidth: "90ch" }}>
+        <p className="small-text muted" style={{ marginTop: 10 }}>
           {p.pValue === null
-            ? "Too few visits in one group to compare yet."
-            : `A gap this size would turn up by chance ${p.pValue < 0.001 ? "less than 1 time in 1,000" : `about ${Math.max(1, Math.round(p.pValue * 100))} times in 100`} if ordering made no difference.`}{" "}
-          The buying rate is the early read; the fuller test is whether the shoppers each group brings in come back.
+            ? "Too few visits to compare yet"
+            : `Chance the gap is luck: ${p.pValue < 0.001 ? "under 0.1%" : `${Math.max(1, Math.round(p.pValue * 100))}%`}`}
         </p>
       </section>
 
@@ -160,7 +154,7 @@ export default async function ShoppersPage() {
       <section className="section">
         <div className="section-head">
           <h2 className="title">Viewed this, then bought that</h2>
-          <span className="label">Used to order the site for shoppers who viewed the first style</span>
+          
         </div>
         <div className="panel table-wrap">
           {p.pairs.length ? (
@@ -201,7 +195,7 @@ export default async function ShoppersPage() {
               </tbody>
             </table>
           ) : (
-            <div className="empty">No pairs yet: a pair needs at least 10 visits that viewed one style and bought the other.</div>
+            <div className="empty">No pairs yet</div>
           )}
         </div>
       </section>

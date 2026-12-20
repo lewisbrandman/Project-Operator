@@ -51,7 +51,7 @@ export const MIN_SEASONS = 2;
 export function fromSeasons(id: DriverId, value: number | null, seasons: SeasonValue[], fallback: Measured): Measured {
   if (value === null) return fallback;
   if (seasons.length < MIN_SEASONS) {
-    return { ...fallback, seasons, basis: `${fallback.basis}. ${seasons.length ? "Only one past season measured" : "No past season measured yet"}` };
+    return { ...fallback, seasons, basis: `${fallback.basis} · ${seasons.length ? "1 past season" : "no past season yet"}` };
   }
   const def = DRIVER[id];
   const mean = seasons.reduce((a, b) => a + b.value, 0) / seasons.length;
@@ -66,6 +66,6 @@ export function fromSeasons(id: DriverId, value: number | null, seasons: SeasonV
     value,
     ...ordered(def, { worst, base: value, best }),
     seasons,
-    basis: `Worst and best: today, moved as far as ${worstSeason.season} (${show(worstSeason.value)}) and ${bestSeason.season} (${show(bestSeason.value)}) were from the average of ${seasons.length} seasons`,
+    basis: `Worst as ${worstSeason.season} (${show(worstSeason.value)}) · best as ${bestSeason.season} (${show(bestSeason.value)})`,
   };
 }

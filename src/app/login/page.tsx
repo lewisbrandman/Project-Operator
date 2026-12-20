@@ -10,11 +10,11 @@ async function signIn(formData: FormData) {
   const user = await authenticate(email, password);
   if (!user) redirect("/login?error=1");
   await createSession(user.userId, user.brandId);
-  redirect("/trading");
+  redirect("/hub");
 }
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  if (await getSession()) redirect("/trading");
+  if (await getSession()) redirect("/hub");
   const { error } = await searchParams;
   return (
     <main className="login">

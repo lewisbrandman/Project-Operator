@@ -28,7 +28,6 @@ export default async function OutreachPage() {
         <div className="section-head">
           <div>
             <h1 className="display">Outreach</h1>
-            <p className="subtitle">Who hears from the brand, when, and what it says, for customers with an order on file.</p>
           </div>
           <MarketingViews on="outreach" />
         </div>
@@ -67,11 +66,6 @@ export default async function OutreachPage() {
       <div className="section-head">
         <div>
           <h1 className="display">Outreach</h1>
-          <p className="subtitle">
-            Customers the brand knows, from an order in store or online: where each stands, what they are worth over the next year, and the
-            lists that decide who hears from the brand and what it says. Scored nightly from Shopify orders by customer id alone: no names,
-            emails or addresses. Spend is net of discounts and refunds; wholesale is left out.
-          </p>
         </div>
         <div style={{ textAlign: "right" }}>
           <MarketingViews on="outreach" />
@@ -171,7 +165,7 @@ export default async function OutreachPage() {
       <section className="section">
         <div className="section-head">
           <h2 className="title">Lists to send</h2>
-          <span className="label">Each list keeps a random group back, so the difference in their orders shows what the list really did</span>
+          <span className="label">Each with a random group held back</span>
         </div>
         <div className="panel table-wrap">
           <table className="middle">
@@ -210,19 +204,13 @@ export default async function OutreachPage() {
             </tbody>
           </table>
         </div>
-        <p className="small-text muted" style={{ marginTop: 10 }}>
-          Downloads hold Shopify customer ids and whether each is to act on or held back, for an email tool that matches on the Shopify id. The
-          Second order download also says which message is due, their first style and size, three styles to suggest, and whether a discount is
-          allowed. Protected customers are left out of every discount, including cart reminders for carted-but-not-bought styles on the
-          Merchandising tab. A held-back customer gets the brand&apos;s usual treatment, so the difference shows what the rule did.
-        </p>
       </section>
 
       {picks.length ? (
         <section className="section">
           <div className="section-head">
             <h2 className="title">Second order: what the message suggests</h2>
-            <span className="label">What customers who started with each style bought in their second order</span>
+            <span className="label">Second order, by first style</span>
           </div>
           <div className="panel table-wrap">
             <table className="middle">
@@ -255,11 +243,6 @@ export default async function OutreachPage() {
               </tbody>
             </table>
           </div>
-          <p className="small-text muted" style={{ marginTop: 10, maxWidth: "90ch" }}>
-            Shares are of the customers who placed a second order. Each customer&apos;s picks are the first of these in stock online in the size
-            they bought, never the style they started with; a style with too few second orders borrows the brand&apos;s overall picks. Read it as
-            what tends to come next, not proof that suggesting it causes the order: the holdout tells that.
-          </p>
         </section>
       ) : null}
 
@@ -290,12 +273,6 @@ export default async function OutreachPage() {
             </div>
           </details>
         ) : null}
-        <p className="small-text muted" style={{ marginTop: 10, maxWidth: "90ch" }}>
-          A front door is a style whose first-time buyers come back more than buyers like them: {times(FRONT_DOOR.lift)} or better, from at
-          least {FRONT_DOOR.minBuyers} buyers. It may only mark a good customer rather than make one, so test it against a holdout before it
-          pushes on the site. A weak front door sells mostly at 30% off or more, mostly to first-time buyers, who return
-          {" "}{times(FRONT_DOOR.weakLift)} as often as the brand&apos;s customers or less.
-        </p>
       </section>
 
       <div className="two-col">
@@ -332,27 +309,23 @@ export default async function OutreachPage() {
 
         <section className="section">
           <div className="section-head">
-            <h2 className="title">How the scores work</h2>
+            <h2 className="title">The models</h2>
           </div>
           <div className="panel" style={{ padding: "18px 22px" }}>
-            <p className="small-text">
-              <strong>Orders.</strong> A modified BG/NBD model reads each customer&apos;s order count, last order and first order. On this
-              brand&apos;s orders, a typical customer buys about every {Math.round(weeksBetween)} weeks while active, and {fmtPct(stopShare)} stop
-              after any given order, the first included, so a long-silent one-time buyer counts as lapsing.
-            </p>
-            <p className="small-text">
-              <strong>Spend.</strong>{" "}
-              {meanOrder === null
-                ? "Too few repeat buyers to model order value yet; each customer's own average is used."
-                : `A Gamma-Gamma model expects about ${fmtMoney(meanOrder)} a repeat order, pulled toward each customer's own average as they order more.`}{" "}
-              {notes.spendFrequencyCorrelation === null
-                ? ""
-                : `It assumes big spenders don't order more often; here the two correlate at ${notes.spendFrequencyCorrelation.toFixed(2)}, ${Math.abs(notes.spendFrequencyCorrelation) < 0.3 ? "close enough to zero" : "too high to trust the spend forecast fully"}.`}
-            </p>
-            <p className="small-text">
-              <strong>Value.</strong> Expected orders in the next 52 weeks times expected spend per order. The models assume a steady pace of
-              buying, which is why Customer base compares cohorts at the same age.
-            </p>
+            <dl className="facts">
+              <dt>Buys every, while active</dt>
+              <dd>{Math.round(weeksBetween)} weeks</dd>
+              <dt>Stop after any order</dt>
+              <dd>{fmtPct(stopShare)}</dd>
+              <dt>Repeat order</dt>
+              <dd>{meanOrder === null ? "Own average" : fmtMoney(meanOrder)}</dd>
+              {notes.spendFrequencyCorrelation === null ? null : (
+                <>
+                  <dt>Spend and frequency correlation</dt>
+                  <dd>{notes.spendFrequencyCorrelation.toFixed(2)}</dd>
+                </>
+              )}
+            </dl>
           </div>
         </section>
       </div>
@@ -419,7 +392,7 @@ function FrontDoorRow({ d, windowDays }: { d: FrontDoorRowData; windowDays: numb
       <td>
         {tag ? <span className={`tag ${tag.tone}`}>{tag.label}</span> : null}
         {d.call === "front_door" && brokenSizes ? <span className="tag bad">Fix sizes before pushing</span> : null}
-        {d.call === "weak_front_door" ? <div className="reason">Its markdown brings in buyers who rarely return. Keep it out of prospecting ads.</div> : null}
+        {d.call === "weak_front_door" ? <div className="reason">Keep out of prospecting ads</div> : null}
       </td>
     </tr>
   );

@@ -37,10 +37,6 @@ export default async function AllocationPage() {
       <div className="section-head">
         <div>
           <h1 className="display">Allocation</h1>
-          <p className="subtitle">
-            Weekly replenishment from the warehouse to every store, and first allocation of new drops. Every line carries
-            its reason; nothing reaches Shopify until you approve it.
-          </p>
         </div>
         <div className="actions">
           <form action={startFirstAllocation}>

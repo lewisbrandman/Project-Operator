@@ -8,7 +8,7 @@ import { AssumptionsPanel, ScenarioLab, type Draft } from "@/components/scenario
 import type { Assumptions, ForecastInput, TabId } from "@/lib/scenarios/model";
 
 const HREFS: Record<string, string> = {
-  "/trading": "trading.html",
+  "/hub": "trading.html",
   "/allocation": "allocation.html",
   "/merchandising": "index.html",
   "/marketing": "marketing.html",

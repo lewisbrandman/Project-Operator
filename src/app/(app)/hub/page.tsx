@@ -4,11 +4,11 @@ import { categoryTable, channelWeeks, topStyles } from "@/lib/trading/queries";
 import { Thumb } from "@/components/ProductArt";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
-export const metadata = { title: "Trading" };
+export const metadata = { title: "Hub" };
 
 const CHANNEL_NAMES: Record<string, string> = { pos: "Stores", online: "Online", wholesale: "Wholesale" };
 
-export default async function TradingPage() {
+export default async function HubPage() {
   const session = await requireSession();
   const [unordered, categories, styles] = await Promise.all([
     channelWeeks(session.brandId),
@@ -29,19 +29,22 @@ export default async function TradingPage() {
     <>
       <div className="section-head">
         <div>
-          <h1 className="display">Last week</h1>
-          <p className="subtitle">
-            Net sales by channel for the last full week, {day(-7)} to {day(-1)}, against the week before ({day(-14)} to {day(-8)}).
-          </p>
+          <h1 className="display">Hub</h1>
         </div>
       </div>
 
       {!hasData && (
         <div className="notice">
-          <strong>No trading data yet.</strong> Connect Shopify in Settings and the first sync fills this page.
+          <strong>No sales yet.</strong> Connect Shopify in Settings.
         </div>
       )}
 
+      <div className="section-head" style={{ marginTop: 8 }}>
+        <h2 className="title">Last week</h2>
+        <span className="label">
+          {day(-7)} to {day(-1)} · against the week before
+        </span>
+      </div>
       <div className="tiles">
         <div className="tile">
           <div className="label">All channels</div>
@@ -65,7 +68,7 @@ export default async function TradingPage() {
       <section className="section">
         <div className="section-head">
           <h2 className="title">By category</h2>
-          <span className="label">Cover and sell-through use the last four weeks</span>
+          <span className="label">Cover and sell-through on 4 weeks</span>
         </div>
         <div className="panel table-wrap">
           <table>

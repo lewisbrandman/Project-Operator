@@ -85,11 +85,6 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
       <div className="section-head">
         <div>
           <h1 className="display">What sells, rises</h1>
-          <p className="subtitle">
-            The order each region&apos;s shoppers see. A sale in a region puts that style at the top there within 30 seconds. Styles
-            that need clearing get every {policy.clearEvery > 0 ? ordinal(policy.clearEvery) : "few"} place, and styles with broken
-            sizes are held back until stock returns.
-          </p>
         </div>
         <span className="label live">
           <span className="pulse" /> Live · updated <LocalTime iso={now.toISOString()} />
@@ -141,7 +136,6 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
         <div className="section-head">
           <div>
             <h2 className="title">On the site now{region ? `, ${region.name}` : ""}</h2>
-            <p className="subtitle">The first cards a shopper {region ? `in ${region.name}` : "anywhere"} sees in the Operator block on your Shopify theme.</p>
           </div>
           <span className="label">{category ?? "All products"}</span>
         </div>
@@ -179,10 +173,6 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
         <div className="section-head">
           <div>
             <h2 className="title">Rules</h2>
-            <p className="subtitle">
-              What sets each style&apos;s place {region ? `in ${region.name}` : "everywhere"}, first rule first. Your own pins, pushes,
-              burials and hides beat every rule.
-            </p>
           </div>
           <span className="label">{sources.length ? `Engagement from ${sources.map(sourceName).join(", ")}` : "No engagement data yet"}</span>
         </div>

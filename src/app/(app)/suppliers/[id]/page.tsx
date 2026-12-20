@@ -122,7 +122,6 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
       <section className="section">
         <div className="section-head">
           <h2 className="title">Orders</h2>
-          <span className="label">Move an order on as it happens; moved dates stay in the record</span>
         </div>
         <div className="panel table-wrap">
           <table>

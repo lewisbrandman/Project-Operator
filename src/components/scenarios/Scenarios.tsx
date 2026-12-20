@@ -188,9 +188,8 @@ function AssumptionsTable({ defs, state, input, assumptions, swings, base, group
                 const outOfOrder = d.higherIsBetter ? !(order.worst <= order.base && order.base <= order.best) : !(order.worst >= order.base && order.base >= order.best);
                 return (
                   <tr key={d.id} className={state.changed.includes(d.id) ? "changed" : ""}>
-                    <td className="assume-name">
+                    <td className="assume-name" title={d.moves}>
                       <div>{d.label}</div>
-                      <div className="small-text muted">{d.moves}</div>
                     </td>
                     <td className="assume-measured">
                       <div className="nowrap">{m.value === null ? "Not yet" : fmtDriver(d, m.value, { signed: d.id.startsWith("growth_") })}</div>
@@ -283,7 +282,7 @@ function SaveBar({ state, ids, canSave, save, note }: { state: DraftState; ids: 
         ) : state.saved ? (
           <span>Saved. Every tab and Finance now use these values.</span>
         ) : (
-          <span className="muted">Every tab and Finance use one shared set of assumptions. Type over any value to try it.</span>
+          <span className="muted">Shared by every tab</span>
         )}
         {state.error && <div className="soon-text">{state.error}</div>}
         {note ? <div className="small-text muted">{note}</div> : !canSave ? <div className="small-text muted">Owners and admins can save; anyone can try values.</div> : null}
@@ -401,7 +400,7 @@ function Tornado({ swings, base, hrefs }: { swings: Swing[]; base: { gm: number;
       </table>
       {still.length > 0 && (
         <p className="small-text muted tornado-note">
-          {still.map((s) => DRIVER[s.id].label).join(", ")}: no effect on gross margin in these weeks; it moves when stock arrives, so stock at the end and open to buy.
+          No effect on margin in these weeks: {still.map((s) => DRIVER[s.id].label).join(", ")}
         </p>
       )}
     </figure>
@@ -480,10 +479,6 @@ export function ScenarioLab({ input, assumptions, canSave, save, note, hrefs = {
       <div className="section-head section-tight">
         <div>
           <h3 className="title small">Assumptions, by the tab that measures them</h3>
-          <p className="subtitle">
-            Each starts at what its tab measures today, with worst and best from how much it has moved. Type over any value: the cases,
-            graphs and bars above follow as you type.
-          </p>
         </div>
       </div>
       <div className="panel">
@@ -506,10 +501,6 @@ export function AssumptionsPanel({ tab, input, assumptions, canSave, save, note,
       <div className="section-head">
         <div>
           <h2 className="title">What this tab tells the forecast</h2>
-          <p className="subtitle">
-            Finance draws a best, base and worst case for the next {H} weeks from every tab. These are this tab&apos;s part, measured
-            from its own results. Change them here or in Finance; it is one shared set.
-          </p>
         </div>
         <a className="label" href={`${hrefs["/finance"] ?? "/finance"}#cases`}>
           Every case in Finance →

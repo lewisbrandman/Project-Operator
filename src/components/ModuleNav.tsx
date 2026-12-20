@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const MODULES = [
-  { href: "/trading", label: "Trading" },
+  { href: "/hub", label: "Hub" },
   { href: "/allocation", label: "Allocation" },
   { href: "/merchandising", label: "Merchandising" },
   { href: "/suppliers", label: "Suppliers" },

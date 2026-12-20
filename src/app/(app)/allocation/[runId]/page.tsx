@@ -144,11 +144,6 @@ export default async function RunPage({
       <div className="section-head" style={{ marginTop: 8 }}>
         <div>
           <h1 className="display">{run.kind === "replenishment" ? "This week's replenishment" : "New drop allocation"}</h1>
-          <p className="subtitle">
-            {editable
-              ? "Change any quantity (zero removes the line) and note why: edits feed the next run. Approving creates one Shopify transfer per store, ready to ship."
-              : "This run has been decided. Transfers and their status are listed below."}
-          </p>
         </div>
         {editable && (
           <div className="actions">
