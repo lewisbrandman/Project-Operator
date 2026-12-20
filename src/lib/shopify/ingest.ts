@@ -1,4 +1,5 @@
 import { query, queryOne, type Queryable } from "../db";
+import { guestRef, identityKey, identitySalt, upsertIdentities, type IdentityRecord } from "../marketing/identity";
 import {
   gidType,
   mapInventoryLevel,
@@ -152,6 +153,25 @@ export async function ingestInventory(brandId: string, lines: AsyncIterable<Line
 
 // --- Orders -------------------------------------------------------------------------
 
+/**
+ * Turns each order's email and phone into salted keys on its customer record,
+ * gives a guest checkout a record of its own keyed by its email, and drops the
+ * email and phone. Returns the orders without them.
+ */
+async function withIdentities(brandId: string, salt: string, orders: OrderRow[], db?: Queryable): Promise<OrderRow[]> {
+  const records: IdentityRecord[] = [];
+  const out = orders.map(({ contact, ...order }) => {
+    if (!contact || order.channel === "wholesale") return order;
+    const emailKey = identityKey(salt, "email", contact.email);
+    const phoneKey = identityKey(salt, "phone", contact.phone);
+    const ref = order.customer_ref ?? (emailKey ? guestRef(emailKey) : null);
+    if (ref) records.push({ ref, source: order.customer_ref ? "shopify" : "guest", emailKey, phoneKey });
+    return { ...order, customer_ref: ref };
+  });
+  await upsertIdentities(brandId, records, db);
+  return out;
+}
+
 /** "CA-ON" for a location with a province, the country code alone otherwise. */
 const LOCATION_REGION = `case when country is null then null when region is null or region = '' then upper(country)
                          else upper(country) || '-' || upper(regexp_replace(region, '^[A-Za-z]{2}-', '')) end`;
@@ -180,9 +200,14 @@ export async function ingestOrders(brandId: string, lines: AsyncIterable<Line>, 
   let orders: OrderRow[] = [];
   let orderLines: OrderLineRow[] = [];
   const counts = { orders: 0, lines: 0 };
+  let salt: string | null = null;
 
   const flush = async () => {
     if (orders.length) {
+      if (orders.some((o) => o.contact)) {
+        salt ??= await identitySalt(brandId, db);
+        orders = await withIdentities(brandId, salt, orders, db);
+      }
       const rows = await query<{ id: string; shopify_id: string }>(
         `insert into orders (brand_id, shopify_id, name, channel, location_id, created_at, cancelled_at, region_code, customer_ref)
          select $1, r.shopify_id, r.name, r.channel, r.location_id, r.created_at, r.cancelled_at, r.region_code, ${KEPT_CUSTOMER("r.customer_ref")}
@@ -250,8 +275,15 @@ export async function ingestOrders(brandId: string, lines: AsyncIterable<Line>, 
  * move its style up the site in its region within seconds. The nightly sync
  * later overwrites it with the full record, refunds included.
  */
-export async function ingestOrderWebhook(brandId: string, body: Record<string, unknown>, options: { shippingRegion: boolean }, db?: Queryable) {
-  const { order, lines } = mapOrderWebhook(body, options);
+export async function ingestOrderWebhook(
+  brandId: string,
+  body: Record<string, unknown>,
+  options: { shippingRegion: boolean; contact?: boolean },
+  db?: Queryable,
+) {
+  const mapped = mapOrderWebhook(body, options);
+  const lines = mapped.lines;
+  const order = mapped.order.contact ? (await withIdentities(brandId, await identitySalt(brandId, db), [mapped.order], db))[0]! : mapped.order;
   const row = await queryOne<{ id: string }>(
     `insert into orders (brand_id, shopify_id, name, channel, location_id, created_at, cancelled_at, region_code, customer_ref)
      select $1, $2::text, $3::text, $4::text, l.id, $6::timestamptz, $7::timestamptz, coalesce(${LOCATION_REGION.replace(/\b(country|region)\b/g, "l.$1")}, $8::text),

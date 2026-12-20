@@ -49,12 +49,12 @@ export type DecileRow = { decile: number; customers: number; revenue: number; sh
 export async function valueByDecile(brandId: string, period: Period, db?: Queryable) {
   const rows = await query<{ decile: number; customers: number; revenue: number; orders: number; one_order: number }>(
     `with c as (
-       select o.customer_ref, sum(l.net_amount) as spend, count(distinct o.id) as orders
+       select o.person_ref, sum(l.net_amount) as spend, count(distinct o.id) as orders
          from orders o join order_lines l on l.order_id = o.id
-        where ${RETAIL} and o.customer_ref is not null and o.created_at >= $2 and o.created_at < $3
-        group by o.customer_ref
+        where ${RETAIL} and o.person_ref is not null and o.created_at >= $2 and o.created_at < $3
+        group by o.person_ref
        having sum(l.net_amount) > 0),
-     d as (select spend, orders, ntile(10) over (order by spend desc, customer_ref) as decile from c)
+     d as (select spend, orders, ntile(10) over (order by spend desc, person_ref) as decile from c)
      select decile, count(*)::int as customers, sum(spend)::float8 as revenue, avg(orders)::float8 as orders,
             count(*) filter (where orders = 1)::int as one_order
        from d group by decile order by decile`,
@@ -63,7 +63,7 @@ export async function valueByDecile(brandId: string, period: Period, db?: Querya
   );
   const unidentified = await queryOne<{ revenue: number | null }>(
     `select sum(l.net_amount)::float8 as revenue from orders o join order_lines l on l.order_id = o.id
-      where ${RETAIL} and o.customer_ref is null and o.created_at >= $2 and o.created_at < $3`,
+      where ${RETAIL} and o.person_ref is null and o.created_at >= $2 and o.created_at < $3`,
     [brandId, period.from, period.to],
     db,
   );
@@ -102,20 +102,20 @@ export async function newVsExisting(brandId: string, periods: AuditPeriods, db?:
   const split = async (p: Period): Promise<PeriodSplit> => {
     const rows = await query<{ is_new: boolean; customers: number; orders: number; revenue: number }>(
       `with firsts as (
-         select o.customer_ref, min(o.created_at) as first_at from orders o
-          where ${RETAIL} and o.customer_ref is not null group by o.customer_ref),
+         select o.person_ref, min(o.created_at) as first_at from orders o
+          where ${RETAIL} and o.person_ref is not null group by o.person_ref),
        per as (
-         select o.customer_ref, f.first_at >= $2 as is_new, count(distinct o.id) as orders, sum(l.net_amount) as revenue
-           from orders o join order_lines l on l.order_id = o.id join firsts f on f.customer_ref = o.customer_ref
+         select o.person_ref, f.first_at >= $2 as is_new, count(distinct o.id) as orders, sum(l.net_amount) as revenue
+           from orders o join order_lines l on l.order_id = o.id join firsts f on f.person_ref = o.person_ref
           where ${RETAIL} and o.created_at >= $2 and o.created_at < $3
-          group by o.customer_ref, f.first_at)
+          group by o.person_ref, f.first_at)
        select is_new, count(*)::int as customers, sum(orders)::int as orders, sum(revenue)::float8 as revenue from per group by is_new`,
       [brandId, p.from, p.to],
       db,
     );
     const none = await queryOne<{ revenue: number | null }>(
       `select sum(l.net_amount)::float8 as revenue from orders o join order_lines l on l.order_id = o.id
-        where ${RETAIL} and o.customer_ref is null and o.created_at >= $2 and o.created_at < $3`,
+        where ${RETAIL} and o.person_ref is null and o.created_at >= $2 and o.created_at < $3`,
       [brandId, p.from, p.to],
       db,
     );
@@ -228,10 +228,10 @@ export async function revenueByCohort(brandId: string, now: Date, first: Date | 
   if (start >= end) return null;
   const rows = await query<{ month: Date; cohort: Date | null; revenue: number }>(
     `with firsts as (
-       select o.customer_ref, date_trunc('month', min(o.created_at)) as cohort from orders o
-        where ${RETAIL} and o.customer_ref is not null group by o.customer_ref)
+       select o.person_ref, date_trunc('month', min(o.created_at)) as cohort from orders o
+        where ${RETAIL} and o.person_ref is not null group by o.person_ref)
      select date_trunc('month', o.created_at) as month, f.cohort, sum(l.net_amount)::float8 as revenue
-       from orders o join order_lines l on l.order_id = o.id left join firsts f on f.customer_ref = o.customer_ref
+       from orders o join order_lines l on l.order_id = o.id left join firsts f on f.person_ref = o.person_ref
       where ${RETAIL} and o.created_at >= $2 and o.created_at < $3
       group by 1, 2`,
     [brandId, start, end],

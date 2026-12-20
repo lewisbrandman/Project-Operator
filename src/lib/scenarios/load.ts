@@ -92,7 +92,7 @@ export async function loadForecastInput(brandId: string, now = new Date(), db?: 
               sum(ol.net_amount) filter (where cv.first_order_at < date_trunc('day', o.created_at))::text as returning
          from orders o
          join order_lines ol on ol.order_id = o.id
-         left join customer_values cv on cv.brand_id = o.brand_id and cv.customer_ref = o.customer_ref
+         left join customer_values cv on cv.brand_id = o.brand_id and cv.customer_ref = o.person_ref
         where o.brand_id = $1 and o.cancelled_at is null and o.channel in ('pos', 'online')
           and o.created_at >= date_trunc('week', $2::timestamptz) - make_interval(weeks => $3::int)
           and o.created_at < date_trunc('week', $2::timestamptz)`,

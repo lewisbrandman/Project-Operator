@@ -30,16 +30,19 @@ export const BULK_INVENTORY = `{
 }`;
 
 /** Orders created or updated since a timestamp (ISO 8601). */
-export function bulkOrdersSince(since: Date, options: { shippingRegion?: boolean } = {}): string {
+export function bulkOrdersSince(since: Date, options: { shippingRegion?: boolean; contact?: boolean } = {}): string {
   const iso = since.toISOString();
   // Province and country only, and only when the brand has allowed address access.
   const ship = options.shippingRegion ? "\n      shippingAddress { provinceCode countryCodeV2 }" : "";
+  // Email and phone, only to match one person's records; they are turned into salted keys on arrival and never stored.
+  const contact = options.contact ? "\n      email phone" : "";
+  const customer = options.contact ? "customer { id defaultEmailAddress { emailAddress } defaultPhoneNumber { phoneNumber } }" : "customer { id }";
   return `{
   orders(query: "updated_at:>='${iso}'") {
     edges { node {
-      id name createdAt cancelledAt sourceName
+      id name createdAt cancelledAt sourceName${contact}
       retailLocation { id }
-      customer { id }
+      ${customer}
       purchasingEntity { __typename }${ship}
       lineItems { edges { node {
         id quantity currentQuantity

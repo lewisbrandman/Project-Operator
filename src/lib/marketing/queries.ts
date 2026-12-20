@@ -163,7 +163,8 @@ export async function frontDoors(brandId: string, db?: Queryable): Promise<Front
   });
 }
 
-export type ListMember = { ref: string; value: number; alive: number; holdout: boolean; detail?: Record<string, string | number | null> };
+/** ref is the person's main shop record; otherRefs are their other shop records, for tools that match on any of them. */
+export type ListMember = { ref: string; otherRefs: string[]; value: number; alive: number; holdout: boolean; detail?: Record<string, string | number | null> };
 
 /** Who is on each list, and who is held out of it. */
 export async function listMembers(brandId: string, list: ListId, db?: Queryable): Promise<ListMember[]> {
@@ -186,14 +187,21 @@ export async function listMembers(brandId: string, list: ListId, db?: Queryable)
     first_full_price: boolean | null;
     first_family: string | null;
     first_size: string | null;
+    other_refs: string[];
   }>(
-    `select customer_ref, value_52w, p_alive, orders, first_order_at, full_price_share, first_full_price, first_family, first_size
-       from customer_values where brand_id = $1 and ${where[list]} order by value_52w desc`,
+    `select customer_ref, value_52w, p_alive, orders, first_order_at, full_price_share, first_full_price, first_family, first_size,
+            coalesce((select array_agg(ci.customer_ref order by ci.customer_ref) from customer_identities ci
+                       where ci.brand_id = $1 and ci.person_ref = customer_values.customer_ref
+                         and ci.customer_ref <> customer_values.customer_ref and ci.customer_ref not like 'email:%'), '{}') as other_refs
+       from customer_values
+      -- A person known only from guest checkouts has no shop record to send to.
+      where brand_id = $1 and customer_ref not like 'email:%' and ${where[list]} order by value_52w desc`,
     [brandId],
     db,
   );
   const members: (ListMember & { row: (typeof rows)[number] })[] = rows.map((r) => ({
     ref: r.customer_ref,
+    otherRefs: r.other_refs,
     value: Number(r.value_52w),
     alive: Number(r.p_alive),
     holdout: inHoldout(list, r.customer_ref, LISTS[list].holdoutPct),
@@ -316,9 +324,16 @@ export function listCsv(list: ListId, members: ListMember[]) {
     return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
   };
   const lines = [
-    ["shopify_customer_id", "group", ...extra, "predicted_value_52w", "chance_still_buying"].join(","),
+    ["shopify_customer_id", "group", ...extra, "predicted_value_52w", "chance_still_buying", "same_person_other_ids"].join(","),
     ...members.map((m) =>
-      [customerNumber(m.ref), m.holdout ? "hold_back" : apply, ...extra.map((k) => cell(m.detail?.[k])), m.value.toFixed(2), m.alive.toFixed(3)].join(","),
+      [
+        customerNumber(m.ref),
+        m.holdout ? "hold_back" : apply,
+        ...extra.map((k) => cell(m.detail?.[k])),
+        m.value.toFixed(2),
+        m.alive.toFixed(3),
+        m.otherRefs.map(customerNumber).join(" "),
+      ].join(","),
     ),
   ];
   return `${lines.join("\n")}\n`;

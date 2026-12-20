@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
   // A sale is written straight away so its style rises in its region within seconds, not at the next job run.
   if (topic === "orders/create" && brand) {
     try {
-      await ingestOrderWebhook(brand.brand_id, body, { shippingRegion: env().SHOPIFY_READ_SHIPPING_REGION });
+      await ingestOrderWebhook(brand.brand_id, body, { shippingRegion: env().SHOPIFY_READ_SHIPPING_REGION, contact: env().SHOPIFY_READ_CUSTOMER_CONTACT });
       return NextResponse.json({ ok: true });
     } catch (error) {
       console.error("orders/create inline write failed; queued instead", error);

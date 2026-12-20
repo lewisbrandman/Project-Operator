@@ -52,6 +52,12 @@ export type OrderRow = {
   ship_region_code: string | null;
   /** Shopify's customer id and nothing else about them; null for guests and wholesale. */
   customer_ref: string | null;
+  /**
+   * The email and phone, only when the brand lets Operator match one person's
+   * records. Held in memory just long enough to make salted keys (see
+   * marketing/identity.ts) and never written anywhere.
+   */
+  contact?: { email: string | null; phone: string | null };
 };
 
 export type OrderLineRow = {
@@ -186,7 +192,16 @@ export function mapOrder(node: Json): OrderRow {
     cancelled_at: str(node.cancelledAt),
     ship_region_code: ship ? regionCode(str(ship.countryCodeV2) ?? str(ship.countryCode), str(ship.provinceCode)) : null,
     customer_ref: channel === "wholesale" ? null : str(obj(node.customer)?.id),
+    ...contactOf(channel, node.email, node.phone, str(obj(obj(node.customer)?.defaultEmailAddress)?.emailAddress), str(obj(obj(node.customer)?.defaultPhoneNumber)?.phoneNumber)),
   };
+}
+
+/** The customer's own email and phone first, then the ones typed at checkout. Wholesale buyers are businesses: none. */
+function contactOf(channel: OrderRow["channel"], orderEmail: unknown, orderPhone: unknown, customerEmail: string | null, customerPhone: string | null) {
+  if (channel === "wholesale") return {};
+  const email = customerEmail ?? str(orderEmail);
+  const phone = customerPhone ?? str(orderPhone);
+  return email || phone ? { contact: { email, phone } } : {};
 }
 
 const gid = (type: string, id: unknown) => {
@@ -199,7 +214,7 @@ const gid = (type: string, id: unknown) => {
  * shipping province and country are read, and only when the brand allows it,
  * plus the customer's id; no names, emails, phones or street addresses are kept.
  */
-export function mapOrderWebhook(body: Json, options: { shippingRegion: boolean }): { order: OrderRow; lines: OrderLineRow[] } {
+export function mapOrderWebhook(body: Json, options: { shippingRegion: boolean; contact?: boolean }): { order: OrderRow; lines: OrderLineRow[] } {
   const orderGid = str(body.admin_graphql_api_id) ?? gid("Order", body.id) ?? String(body.id);
   const locationGid = gid("Location", body.location_id);
   const channel: OrderRow["channel"] = obj(body.company)
@@ -219,6 +234,7 @@ export function mapOrderWebhook(body: Json, options: { shippingRegion: boolean }
     cancelled_at: str(body.cancelled_at),
     ship_region_code: options.shippingRegion && ship ? regionCode(str(ship.country_code), str(ship.province_code)) : null,
     customer_ref: channel === "wholesale" ? null : gid("Customer", obj(body.customer)?.id),
+    ...(options.contact ? contactOf(channel, body.email, body.phone, str(obj(body.customer)?.email), str(obj(body.customer)?.phone)) : {}),
   };
   const lines: OrderLineRow[] = [];
   for (const line of Array.isArray(body.line_items) ? (body.line_items as Json[]) : []) {

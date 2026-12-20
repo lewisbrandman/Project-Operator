@@ -86,7 +86,7 @@ export async function runSync(job: Job) {
   const started: Record<BulkKind, string> = {
     products: await startBulkQuery(shop, "products", BULK_PRODUCTS),
     inventory: await startBulkQuery(shop, "inventory", BULK_INVENTORY),
-    orders: await startBulkQuery(shop, "orders", bulkOrdersSince(since, { shippingRegion: env().SHOPIFY_READ_SHIPPING_REGION })),
+    orders: await startBulkQuery(shop, "orders", bulkOrdersSince(since, { shippingRegion: env().SHOPIFY_READ_SHIPPING_REGION, contact: env().SHOPIFY_READ_CUSTOMER_CONTACT })),
   };
   for (const id of Object.values(started)) {
     await enqueueJob("shopify.bulk.poll", { shopId: shop.id, bulkOperationId: id }, {
@@ -172,7 +172,7 @@ export async function handleWebhook(job: Job) {
       brandId: shopRow.brand_id,
     });
   } else if (topic === "orders/create") {
-    await ingestOrderWebhook(shopRow.brand_id, body, { shippingRegion: env().SHOPIFY_READ_SHIPPING_REGION });
+    await ingestOrderWebhook(shopRow.brand_id, body, { shippingRegion: env().SHOPIFY_READ_SHIPPING_REGION, contact: env().SHOPIFY_READ_CUSTOMER_CONTACT });
   } else if (topic === "inventory_levels/update") {
     // The payload uses REST ids and carries only "available".
     await query(

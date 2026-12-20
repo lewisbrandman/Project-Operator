@@ -1,6 +1,7 @@
 import "./_env";
 import { closePool, query, queryOne } from "../src/lib/db";
 import { refreshCustomerValues } from "../src/lib/marketing/customers";
+import { guestRef, identityKey, identitySalt, upsertIdentities, type IdentityRecord } from "../src/lib/marketing/identity";
 
 /**
  * Made-up customers behind a demo brand's store and online orders, so the
@@ -226,10 +227,21 @@ export async function seedDemoCustomers(brandId: string, now = new Date()) {
     [brandId],
   );
 
-  type Customer = { lambda: number; p: number; till: boolean; orders: number };
+  // Records, as a shop would hold them. Most people have one. Some have a second
+  // record made at the till, under a differently spelled name: the same email
+  // typed again, or a mistyped email with the right phone. Some online orders
+  // are guest checkouts, known only by their email. Made-up emails and phones
+  // become salted keys at once, as real ones would.
+  type Customer = { lambda: number; p: number; till: boolean; orders: number; tillRecord: boolean; tillPhoneOnly: boolean };
   const customers: Customer[] = [];
   const queues = new Map<string, DueQueue>();
   const assigned: { id: string; ref: string }[] = [];
+  const salt = await identitySalt(brandId);
+  const mainRef = (id: number) => `gid://shopify/Customer/${7_400_000_000 + id}`;
+  const tillRef = (id: number) => `gid://shopify/Customer/${7_600_000_000 + id}`;
+  const emailKey = (id: number) => identityKey(salt, "email", `customer${id}@example.test`)!;
+  const phoneKey = (id: number) => identityKey(salt, "phone", `+1 416 555 ${String(id % 10000).padStart(4, "0")}${String(Math.floor(id / 10000))}`)!;
+  const guests = new Set<number>();
 
   for (const o of orders) {
     const t = new Date(o.created_at).getTime();
@@ -257,12 +269,18 @@ export async function seedDemoCustomers(brandId: string, now = new Date()) {
       const month = new Date(o.created_at).getUTCMonth();
       if (month >= 10) lambda *= 0.85;
       id = customers.length;
-      customers.push({ lambda, p: Math.min(0.95, p), till: rand() < 0.6, orders: 0 });
+      const tillRecord = rand() < 0.08;
+      customers.push({ lambda, p: Math.min(0.95, p), till: rand() < 0.6, orders: 0, tillRecord, tillPhoneOnly: tillRecord && rand() < 0.3 });
     }
     const c = customers[id]!;
     c.orders += 1;
     const identified = o.channel === "online" ? rand() < 0.97 : rand() < (c.till ? 0.92 : 0.08);
-    if (identified) assigned.push({ id: o.id, ref: `gid://shopify/Customer/${7_400_000_000 + id}` });
+    if (identified) assigned.push({ id: o.id, ref: o.channel === "pos" && c.tillRecord ? tillRef(id) : mainRef(id) });
+    else if (o.channel === "online" && rand() < 0.7) {
+      // A guest checkout: no account, but an email.
+      assigned.push({ id: o.id, ref: guestRef(emailKey(id)) });
+      guests.add(id);
+    }
     // A second order tends to come sooner than later ones: a missed size, the other colour.
     const rate = c.orders === 1 ? c.lambda * 2 : c.lambda;
     if (rand() >= c.p) queue.push({ due: t + (-Math.log(rand() || 1e-12) / rate) * WEEK, id });
@@ -275,6 +293,24 @@ export async function seedDemoCustomers(brandId: string, now = new Date()) {
       [brandId, JSON.stringify(assigned.slice(i, i + 5000))],
     );
   }
+  // Each record's keys: the main record has the email and, for most, a phone.
+  const records: IdentityRecord[] = [];
+  const used = new Set(assigned.map((a) => a.ref));
+  customers.forEach((c, id) => {
+    const phone = c.tillPhoneOnly || id % 5 < 3 ? phoneKey(id) : null;
+    if (used.has(mainRef(id))) records.push({ ref: mainRef(id), source: "shopify", emailKey: emailKey(id), phoneKey: phone });
+    if (used.has(tillRef(id))) {
+      records.push(
+        c.tillPhoneOnly
+          ? { ref: tillRef(id), source: "shopify", emailKey: identityKey(salt, "email", `customer${id}@exmaple.test`), phoneKey: phone }
+          : { ref: tillRef(id), source: "shopify", emailKey: emailKey(id), phoneKey: null },
+      );
+    }
+    if (guests.has(id)) records.push({ ref: guestRef(emailKey(id)), source: "guest", emailKey: emailKey(id), phoneKey: null });
+  });
+  await query(`delete from customer_identities where brand_id = $1`, [brandId]);
+  await upsertIdentities(brandId, records);
+
   // Fresh statistics after the bulk writes, or the planner can pick a plan that takes hours.
   await query(`analyze orders, order_lines, variants`);
   const result = await refreshCustomerValues(brandId, now);

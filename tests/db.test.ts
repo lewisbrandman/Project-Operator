@@ -460,11 +460,11 @@ describe.skipIf(!url)("database flow", () => {
     expect(due.every((m) => m.ref.startsWith("gid://shopify/Customer/"))).toBe(true);
     expect(due.length).toBeGreaterThanOrEqual(15);
     const csv = listCsv("second_order", due).trim().split("\n");
-    expect(csv[0]).toBe("shopify_customer_id,group,message,first_style,size,pick_1,pick_2,pick_3,discount,predicted_value_52w,chance_still_buying");
+    expect(csv[0]).toBe("shopify_customer_id,group,message,first_style,size,pick_1,pick_2,pick_3,discount,predicted_value_52w,chance_still_buying,same_person_other_ids");
     expect(csv.length).toBe(due.length + 1);
     // First message, their first style and size, picks from other families, and no discount since they paid full price.
     const row = csv.find((l) => l.startsWith("9100120,"))!.split(",");
-    expect(row).toHaveLength(11);
+    expect(row).toHaveLength(12);
     expect(row.slice(1, 3)).toEqual([row[1] === "hold_back" ? "hold_back" : "send", "1"]);
     expect(row[3]).toBeTruthy();
     expect(row[8]).toBe("none");
@@ -477,8 +477,8 @@ describe.skipIf(!url)("database flow", () => {
     const protectedOnes = await listMembers(brandId, "protect_full_price");
     expect(protectedOnes.length).toBeGreaterThanOrEqual(50);
     const protectCsv = listCsv("protect_full_price", protectedOnes).trim().split("\n");
-    expect(protectCsv[0]).toBe("shopify_customer_id,group,orders,full_price_share,predicted_value_52w,chance_still_buying");
-    expect(protectCsv[1]).toMatch(/^91000\d\d,(protect|hold_back),\d+,1\.00,\d+\.\d\d,[01]\.\d{3}$/);
+    expect(protectCsv[0]).toBe("shopify_customer_id,group,orders,full_price_share,predicted_value_52w,chance_still_buying,same_person_other_ids");
+    expect(protectCsv[1]).toMatch(/^91000\d\d,(protect|hold_back),\d+,1\.00,\d+\.\d\d,[01]\.\d{3},$/);
 
     // Shopify asks Operator to erase customer 0: the id leaves every order and score, and a later order can't bring it back.
     process.env.SHOPIFY_API_SECRET = "test-secret";
@@ -594,5 +594,45 @@ describe.skipIf(!url)("database flow", () => {
     expect(brand!.demo_days_moved).toBe(10);
     // Brands that are not demos never move.
     expect(await keepDemoCurrent(brandId, new Date("2030-01-01T00:00:00Z"))).toBe(0);
+  });
+
+  it("counts one person across a shop record, a till record and a guest checkout, keeping no email or phone", async () => {
+    const { ingestOrders } = await import("@/lib/shopify/ingest");
+    const { resolvePeople, peopleStats } = await import("@/lib/marketing/identity");
+    const brand = (await db.queryOne<{ id: string }>(`insert into brands (name) values ('People brand') returning id`))!.id;
+    const order = (n: number, extra: Record<string, unknown>) => ({
+      id: `gid://shopify/Order/9${n}`, name: `#9${n}`, createdAt: `2026-0${n}-01T12:00:00Z`, sourceName: "web", ...extra,
+    });
+    await ingestOrders(
+      brand,
+      lines([
+        // Online, under her account.
+        order(1, { customer: { id: "gid://shopify/Customer/501", defaultEmailAddress: { emailAddress: "Sheila.Cohen@example.com" }, defaultPhoneNumber: { phoneNumber: "+1 416 555 0101" } } }),
+        // At the till, a second record under a misspelled name, same email.
+        order(2, { sourceName: "pos", customer: { id: "gid://shopify/Customer/777", defaultEmailAddress: { emailAddress: "sheila.cohen@example.com " } } }),
+        // A guest checkout with the same email, no account.
+        order(3, { email: "SHEILA.COHEN@example.com" }),
+        // Another record with a mistyped email but her phone.
+        order(4, { customer: { id: "gid://shopify/Customer/888", defaultEmailAddress: { emailAddress: "sheila.cohen@exmaple.com" }, defaultPhoneNumber: { phoneNumber: "(416) 555-0101" } } }),
+        // Someone else.
+        order(5, { customer: { id: "gid://shopify/Customer/600", defaultEmailAddress: { emailAddress: "other@example.com" } } }),
+      ]),
+    );
+    const stats = await resolvePeople(brand);
+    expect(stats).toMatchObject({ records: 5, people: 2, merged: 3, multiRecordPeople: 1, byEmail: 2, byPhone: 1, guestOrdersMatched: 1 });
+    const persons = await db.query<{ person_ref: string; n: number }>(
+      `select person_ref, count(*)::int as n from orders where brand_id = $1 group by 1 order by 2 desc`, [brand]);
+    expect(persons).toEqual([
+      { person_ref: "gid://shopify/Customer/501", n: 4 },
+      { person_ref: "gid://shopify/Customer/600", n: 1 },
+    ]);
+    // Nothing readable is kept: only salted keys.
+    const dump = JSON.stringify(await db.query(`select * from customer_identities where brand_id = $1`, [brand]));
+    expect(dump).not.toMatch(/sheila|example\.com|416/i);
+    // A new order on the till record goes straight to her.
+    await ingestOrders(brand, lines([order(6, { sourceName: "pos", customer: { id: "gid://shopify/Customer/777" } })]));
+    const latest = await db.queryOne<{ person_ref: string }>(`select person_ref from orders where brand_id = $1 and shopify_id = 'gid://shopify/Order/96'`, [brand]);
+    expect(latest!.person_ref).toBe("gid://shopify/Customer/501");
+    expect((await peopleStats(brand)).people).toBe(2);
   });
 });

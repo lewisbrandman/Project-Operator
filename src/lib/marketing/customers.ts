@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { query, queryOne, type Queryable } from "@/lib/db";
 import { quantile } from "@/lib/merch/engagement";
+import { resolvePeople } from "./identity";
 import {
   type BgNbd,
   expectedOrders,
@@ -84,11 +85,22 @@ export function refHash(ref: string) {
 /** "gid://shopify/Customer/123" → "123", the id an email tool matches on. */
 export const customerNumber = (ref: string) => ref.split("/").pop() ?? ref;
 
-/** Shopify asked for a customer to be erased: drop their id from orders and their scores, and keep only a hash. */
+/**
+ * Shopify asked for a customer to be erased: drop their id from orders, their
+ * email and phone keys, and the scores of the person they were part of, and
+ * keep only a hash so a later sync can't bring them back. The person's other
+ * records are re-grouped and re-scored with the next refresh.
+ */
 export async function redactCustomer(brandId: string, ref: string, db?: Queryable) {
   await query(`insert into customer_redactions (brand_id, ref_hash) values ($1, $2) on conflict do nothing`, [brandId, refHash(ref)], db);
+  const person = await queryOne<{ person_ref: string | null }>(
+    `select person_ref from customer_identities where brand_id = $1 and customer_ref = $2`,
+    [brandId, ref],
+    db,
+  );
   const orders = await query(`update orders set customer_ref = null where brand_id = $1 and customer_ref = $2 returning id`, [brandId, ref], db);
-  await query(`delete from customer_values where brand_id = $1 and customer_ref = $2`, [brandId, ref], db);
+  await query(`delete from customer_identities where brand_id = $1 and customer_ref = $2`, [brandId, ref], db);
+  await query(`delete from customer_values where brand_id = $1 and customer_ref = any($2::text[])`, [brandId, [ref, person?.person_ref ?? ref]], db);
   return { orders: orders.length };
 }
 
@@ -96,7 +108,9 @@ export async function redactCustomer(brandId: string, ref: string, db?: Queryabl
 export async function customerDataHeld(brandId: string, ref: string, db?: Queryable) {
   const row = await queryOne<{ orders: number; scored: boolean }>(
     `select (select count(*)::int from orders where brand_id = $1 and customer_ref = $2) as orders,
-            exists (select 1 from customer_values where brand_id = $1 and customer_ref = $2) as scored`,
+            exists (select 1 from customer_values cv where cv.brand_id = $1 and cv.customer_ref in (
+              select coalesce(ci.person_ref, $2) from (select $2::text as ref) x
+                left join customer_identities ci on ci.brand_id = $1 and ci.customer_ref = x.ref)) as scored`,
     [brandId, ref],
     db,
   );
@@ -157,11 +171,11 @@ async function loadOrders(brandId: string, asOf: Date, db?: Queryable) {
          from order_lines l left join variants v on v.id = l.variant_id
         where l.brand_id = $1
         group by l.order_id)
-     select o.id, o.customer_ref as ref, o.created_at, o.channel, o.region_code, x.net, coalesce(x.deep, false) as deep
+     select o.id, o.person_ref as ref, o.created_at, o.channel, o.region_code, x.net, coalesce(x.deep, false) as deep
        from orders o join lines x on x.order_id = o.id
-      where o.brand_id = $1 and o.customer_ref is not null and o.cancelled_at is null
+      where o.brand_id = $1 and o.person_ref is not null and o.cancelled_at is null
         and o.channel <> 'wholesale' and o.created_at <= $2
-      order by o.customer_ref, o.created_at`,
+      order by o.person_ref, o.created_at`,
     [brandId, asOf],
     db,
   );
@@ -290,6 +304,8 @@ export function secondOrderPicks(histories: CustomerHistory[], linesByOrder: Map
  * segment, the front-door score of each style family and the model's notes.
  */
 export async function refreshCustomerValues(brandId: string, asOf = new Date(), db?: Queryable) {
+  // Records that turn out to be one person are scored as one.
+  await resolvePeople(brandId, db);
   const rows = await loadOrders(brandId, asOf, db);
   const histories = historiesFrom(rows);
   if (histories.length < 50) {

@@ -6,6 +6,7 @@ import { secondOrderSchedule } from "@/lib/marketing/customers";
 import { loadModel } from "@/lib/marketing/queries";
 import { MarketingViews } from "./MarketingViews";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
+import { peopleStats } from "@/lib/marketing/identity";
 
 export const metadata = { title: "Customer base" };
 
@@ -59,13 +60,14 @@ export default async function CustomerBasePage() {
     );
   }
 
-  const [deciles, split, curve, cohorts, layers, model] = await Promise.all([
+  const [deciles, split, curve, cohorts, layers, model, people] = await Promise.all([
     valueByDecile(session.brandId, periods.current),
     newVsExisting(session.brandId, periods),
     secondOrderCurve(session.brandId, now),
     quarterCohorts(session.brandId, now, span.first),
     revenueByCohort(session.brandId, now, span.first),
     loadModel(session.brandId),
+    peopleStats(session.brandId),
   ]);
   const { current: cur, previous: prev } = split;
   const total = (p: typeof cur) => p.new.revenue + p.existing.revenue + p.unidentified;
@@ -132,6 +134,53 @@ export default async function CustomerBasePage() {
           <div className="delta">Mostly store sales with no customer taken at the till. Those buyers look new or lapsed to every view here</div>
         </div>
       </div>
+
+      <section className="section" id="people">
+        <div className="section-head">
+          <div>
+            <h2 className="title">One customer per person</h2>
+            <p className="subtitle">
+              One person can hold several customer records: a second record made at the till under a name spelled another way, a guest
+              checkout, a record in another store. Records that share an email or a phone are one person, and every figure on this tab
+              counts people. Names are never used to match, and the email and phone are kept only as keys made with this brand&apos;s own
+              salt, which match the same address again but can&apos;t be turned back into it.
+            </p>
+          </div>
+        </div>
+        <div className="tiles">
+          <div className="tile">
+            <div className="label">Customer records</div>
+            <div className="value">{fmtInt(people.records)}</div>
+            <div className="delta">With store or online orders, guest checkouts included</div>
+          </div>
+          <div className="tile">
+            <div className="label">People</div>
+            <div className="value">{fmtInt(people.people)}</div>
+            <div className="delta">
+              {fmtInt(people.multiRecordPeople)} with more than one record
+            </div>
+          </div>
+          <div className="tile">
+            <div className="label">Records joined to a person</div>
+            <div className="value">{fmtInt(people.merged)}</div>
+            <div className="delta">
+              {fmtInt(people.byEmail)} by the same email · {fmtInt(people.byPhone)} by phone, where the email differed
+            </div>
+          </div>
+          <div className="tile">
+            <div className="label">
+              <span className={`dot ${people.records && people.withoutKeys / people.records > 0.5 ? "warn" : "good"}`} />
+              Records with no email or phone
+            </div>
+            <div className="value">{people.records ? fmtPct(people.withoutKeys / people.records) : "—"}</div>
+            <div className="delta">
+              {people.withoutKeys === people.records && people.records
+                ? "Matching is off: turn on email and phone matching in Settings, once Shopify allows it"
+                : `${fmtInt(people.guestOrdersMatched)} guest checkout orders now count with a known customer`}
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section className="section">
         <div className="section-head">

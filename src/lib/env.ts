@@ -20,6 +20,16 @@ const schema = z.object({
    * online sales count in their region. Needs Shopify's protected customer
    * data access for addresses; off by default.
    */
+  /**
+   * Read each order's email and phone to match one person's customer records
+   * (see marketing/identity.ts). They become salted keys on arrival and are
+   * never stored. Needs Shopify's protected customer data access for email and
+   * phone; off by default.
+   */
+  SHOPIFY_READ_CUSTOMER_CONTACT: z
+    .enum(["true", "false", "1", "0", ""])
+    .default("false")
+    .transform((v) => v === "true" || v === "1"),
   SHOPIFY_READ_SHIPPING_REGION: z
     .enum(["true", "false", "1", "0", ""])
     .default("false")
