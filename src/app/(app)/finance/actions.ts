@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { requireSession } from "@/lib/auth";
 import { loadFinancePolicy, saveFinancePolicy } from "@/lib/finance/queries";
+import { DEFAULT_CAPITAL, loadCapitalSettings, saveCapitalSettings, type CapitalSettings } from "@/lib/finance/capital";
 
 export async function saveFinanceRules(formData: FormData) {
   const session = await requireSession();
@@ -19,5 +20,21 @@ export async function saveFinanceRules(formData: FormData) {
   };
   await saveFinancePolicy(session.brandId, policy);
   await audit({ brandId: session.brandId, actor: session.userId, action: "finance.rules.updated", details: { policy } });
+  revalidatePath("/finance");
+}
+
+export async function saveCapitalRules(formData: FormData) {
+  const session = await requireSession();
+  if (session.role === "member") throw new Error("Only owners and admins can change the rates");
+  const current = await loadCapitalSettings(session.brandId);
+  const next = { ...current };
+  for (const key of Object.keys(DEFAULT_CAPITAL) as (keyof CapitalSettings)[]) {
+    const raw = formData.get(key);
+    if (raw === null || raw === "") continue;
+    const v = Number(raw);
+    if (Number.isFinite(v) && v >= 0) next[key] = Math.min(v, key === "ablLimit" || key === "marketingMonthly" ? 1e12 : 1000);
+  }
+  await saveCapitalSettings(session.brandId, next);
+  await audit({ brandId: session.brandId, actor: session.userId, action: "finance.capital.updated", details: { capital: next } });
   revalidatePath("/finance");
 }

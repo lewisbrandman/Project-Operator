@@ -50,3 +50,27 @@ describe("open-to-buy", () => {
     expect(polos).toMatchObject({ openToBuy: 0, overBy: 8000, coverWeeks: 40 });
   });
 });
+
+describe("capital", () => {
+  it("prices each way of funding the peak and builds the cheapest mix, ABL up to its borrowing base", async () => {
+    const { DEFAULT_CAPITAL, cheapestMix, fundingOptions } = await import("@/lib/finance/capital");
+    const c = { ...DEFAULT_CAPITAL, sofr: 4, ablSpread: 2, inventoryAdvance: 50, receivablesAdvance: 80, extraSupplierDays: 0 };
+    // Borrowing base: 50% of $800K stock + 80% of $100K receivables = $480K.
+    const options = fundingOptions(c, { inventory: 800_000, receivables: 100_000, annualCogs: 2_000_000 }, 600_000);
+    const abl = options.find((o) => o.id === "abl")!;
+    expect(abl.capacity).toBeCloseTo(480_000, 0);
+    expect(abl.rate).toBeCloseTo(6, 5);
+    expect(abl.cost).toBeCloseTo(480_000 * 0.06, 0);
+    // Cheapest first: supplier terms (none here), bank ABL, then the non-bank ABL for the rest.
+    const lenders = options.filter((o) => o.id !== "supplier_terms");
+    const mix = cheapestMix(lenders, 600_000);
+    expect(mix.parts.map((p) => p.id)).toEqual(["abl", "abl_nonbank"]);
+    expect(mix.parts[1]!.amount).toBeCloseTo(120_000, 0);
+    expect(mix.cost).toBeCloseTo(480_000 * 0.06 + 120_000 * 0.0825, 0);
+    // A set facility limit caps it and charges the unused part.
+    const capped = fundingOptions({ ...c, ablLimit: 700_000, unusedFee: 0.5 }, { inventory: 800_000, receivables: 100_000, annualCogs: 0 }, 300_000);
+    const a2 = capped.find((o) => o.id === "abl")!;
+    expect(a2.capacity).toBeCloseTo(480_000, 0);
+    expect(a2.cost).toBeCloseTo(300_000 * 0.06 + 400_000 * 0.005, 0);
+  });
+});

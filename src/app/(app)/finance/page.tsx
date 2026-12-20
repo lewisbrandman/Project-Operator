@@ -2,11 +2,13 @@ import { TabInputs } from "@/components/TabInputs";
 import Link from "next/link";
 import { FinanceScenarios } from "@/components/scenarios/ScenarioSection";
 import { requireSession } from "@/lib/auth";
-import { fmt1, fmtDelta, fmtInt, fmtMoney, fmtPct, fmtCover } from "@/lib/format";
+import { fmt1, fmtDelta, fmtInt, fmtMoney, fmtMoneyShort, fmtPct, fmtCover } from "@/lib/format";
+import { capitalTiedUp, cheapestMix, cogsBySupplier, fundingOptions, loadCapitalSettings, type CapitalSettings } from "@/lib/finance/capital";
+import { valueAdded } from "@/lib/hub/value";
 import { categoryMoney, loadFinancePolicy, periodByChannel, supplierPayments } from "@/lib/finance/queries";
 import { loadScenario } from "@/lib/scenarios/load";
 import { runCases } from "@/lib/scenarios/model";
-import { saveFinanceRules } from "./actions";
+import { saveCapitalRules, saveFinanceRules } from "./actions";
 
 export const metadata = { title: "Finance" };
 
@@ -16,6 +18,24 @@ const CHANNELS = [
   { key: "wholesale", label: "Wholesale" },
 ];
 const PERIODS = [4, 13, 26];
+const CAPITAL_FIELDS: [keyof CapitalSettings, string, number][] = [
+  ["sofr", "SOFR, %", 0.01],
+  ["ablSpread", "ABL spread over SOFR, %", 0.05],
+  ["ablLimit", "ABL limit, $ (0: the borrowing base)", 1000],
+  ["inventoryAdvance", "ABL advance on stock, %", 1],
+  ["receivablesAdvance", "Advance on receivables, %", 1],
+  ["unusedFee", "Fee on the unused limit, %", 0.025],
+  ["nonBankAblSpread", "Non-bank ABL spread, %", 0.05],
+  ["nonBankInventoryAdvance", "Non-bank advance on stock, %", 1],
+  ["privateCreditSpread", "Private credit spread, %", 0.05],
+  ["revenueBasedRate", "Revenue-based financing, % a year", 0.5],
+  ["equityCost", "Cost of equity, % a year", 0.5],
+  ["receivableDays", "Wholesale accounts pay in, days", 1],
+  ["extraSupplierDays", "Extra days asked of suppliers", 1],
+  ["marketingMonthly", "Marketing spend a month, $", 100],
+];
+/** Gross margin a year per dollar of stock at cost; below this reads as weak. */
+const hurdle = 2;
 const monthKey = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 const monthLabel = (k: string) => new Date(`${k}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const fmtDay = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -25,11 +45,15 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const weeks = PERIODS.includes(Number(sp.weeks)) ? Number(sp.weeks) : 4;
   const policy = await loadFinancePolicy(session.brandId);
-  const [channels, categories, payments, scenario] = await Promise.all([
+  const capital = await loadCapitalSettings(session.brandId);
+  const [channels, categories, payments, scenario, tied, bySupplier, value] = await Promise.all([
     periodByChannel(session.brandId, weeks),
     categoryMoney(session.brandId, policy),
     supplierPayments(session.brandId),
     loadScenario(session.brandId),
+    capitalTiedUp(session.brandId, capital.receivableDays),
+    cogsBySupplier(session.brandId, weeks),
+    valueAdded(session.brandId),
   ]);
   // Open to buy follows the base case everyone has agreed, so it looks ahead rather than repeating the last four weeks.
   const cases = runCases(scenario.input, scenario.assumptions);
@@ -52,6 +76,35 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const overTotal = cases.base.totals.overBought;
   const cogs13 = categories.reduce((a, c) => a + c.cogs13w, 0);
   const turn = stock.cost > 0 ? (cogs13 * 4) / stock.cost : null;
+
+  // Capital: what is tied up now and at the base case's peak, and what funding it costs.
+  const tiedNow = stock.cost + tied.receivables + tied.deposits;
+  const peak = tiedNow - stock.cost + Math.max(stock.cost, ...cases.base.weeks.map((w) => w.stockCost));
+  const options = fundingOptions(capital, { inventory: stock.cost, receivables: tied.receivables, annualCogs: tied.cogs13 * 4 }, peak);
+  const abl = options.find((o) => o.id === "abl");
+  const mix = cheapestMix(options, peak);
+  // The line item: lenders only, ABL first; new supplier terms and equity are options, not today's cost.
+  const capitalCost = (cheapestMix(options.filter((o) => o.id !== "supplier_terms" && o.id !== "equity"), tiedNow).cost * weeks) / 52;
+  const marketing = (capital.marketingMonthly * 12 * weeks) / 52;
+  const fromOperator = {
+    suppliers: (value.suppliers.saved * weeks) / 52,
+    customers: ((value.customers.extraSales * (gmPct ?? 0)) * weeks) / 26,
+    merchandising: ((value.merchandising.extraSales * (gmPct ?? 0)) * weeks * 7) / value.merchandising.days,
+  };
+  const returns = categories
+    .map((c) => {
+      const marginYear = (c.sales4w - c.cogs4w) * 13;
+      const weeklyCogs = c.cogs13w / 13;
+      return {
+        category: c.category,
+        stockCost: c.stockCost,
+        marginYear,
+        gmroi: c.stockCost > 0 ? marginYear / c.stockCost : null,
+        excess: c.stockCost - policy.targetCoverWeeks * weeklyCogs,
+      };
+    })
+    .filter((r) => r.stockCost > 0)
+    .sort((a, b) => (a.gmroi ?? 0) - (b.gmroi ?? 0));
 
   // Cash: what falls due, month by month.
   const today = new Date();
@@ -219,6 +272,200 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className="section" id="line-items">
+        <div className="section-head">
+          <h2 className="title">Line items</h2>
+          <span className="label">Last {weeks} weeks</span>
+        </div>
+        <div className="panel table-wrap">
+          <table>
+            <tbody>
+              <tr className="group-row">
+                <td>Net sales</td>
+                <td className="right">{fmtMoney(total.sales)}</td>
+                <td className="right muted">100%</td>
+              </tr>
+              {channels.map((c) => (
+                <tr key={c.channel} className="sub-row">
+                  <td className="muted">{CHANNELS.find((x) => x.key === c.channel)?.label ?? c.channel}</td>
+                  <td className="right">{fmtMoney(c.sales)}</td>
+                  <td className="right muted">{total.sales ? fmtPct(c.sales / total.sales) : "—"}</td>
+                </tr>
+              ))}
+              <tr className="group-row">
+                <td>Cost of goods</td>
+                <td className="right">−{fmtMoney(total.cogs)}</td>
+                <td className="right muted">{total.sales ? fmtPct(total.cogs / total.sales) : "—"}</td>
+              </tr>
+              {bySupplier.map((s) => (
+                <tr key={s.supplier ?? "none"} className="sub-row">
+                  <td className="muted">{s.supplier ?? "No supplier set"}</td>
+                  <td className="right">−{fmtMoney(s.cogs)}</td>
+                  <td className="right muted">{total.sales ? fmtPct(s.cogs / total.sales) : "—"}</td>
+                </tr>
+              ))}
+              <tr className="group-row">
+                <td>Gross margin</td>
+                <td className="right">{fmtMoney(gm)}</td>
+                <td className="right muted">{gmPct === null ? "—" : fmtPct(gmPct)}</td>
+              </tr>
+              <tr className="sub-row">
+                <td className="muted">Marketing spend</td>
+                <td className="right">{capital.marketingMonthly > 0 ? `−${fmtMoney(marketing)}` : <a href="#capital-rules">Add it</a>}</td>
+                <td className="right muted">{capital.marketingMonthly > 0 && total.sales ? fmtPct(marketing / total.sales) : ""}</td>
+              </tr>
+              <tr className="sub-row">
+                <td className="muted">Cost of capital, ABL first</td>
+                <td className="right">−{fmtMoney(capitalCost)}</td>
+                <td className="right muted">{total.sales ? fmtPct(capitalCost / total.sales) : "—"}</td>
+              </tr>
+              <tr className="group-row">
+                <td>Contribution</td>
+                <td className="right">{fmtMoney(gm - marketing - capitalCost)}</td>
+                <td className="right muted">{total.sales ? fmtPct((gm - marketing - capitalCost) / total.sales) : "—"}</td>
+              </tr>
+              <tr className="sub-row">
+                <td className="muted">Of which from Operator: supplier savings</td>
+                <td className="right">{fmtMoney(fromOperator.suppliers)}</td>
+                <td />
+              </tr>
+              <tr className="sub-row">
+                <td className="muted">Of which from Operator: margin on customers kept</td>
+                <td className="right">{fmtMoney(fromOperator.customers)}</td>
+                <td />
+              </tr>
+              <tr className="sub-row">
+                <td className="muted">Of which from Operator: margin on merchandising</td>
+                <td className="right">{fmtMoney(fromOperator.merchandising)}</td>
+                <td />
+              </tr>
+              <tr className="sub-row">
+                <td className="muted">Discounts given, already out of net sales</td>
+                <td className="right">{fmtMoney(Math.max(0, total.full - total.sales))}</td>
+                <td className="right muted">{total.full ? fmtPct(1 - total.sales / total.full) : "—"}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="section" id="capital">
+        <div className="section-head">
+          <h2 className="title">Capital</h2>
+          <span className="label">SOFR {capital.sofr.toFixed(2)}%</span>
+        </div>
+        <div className="tiles">
+          <div className="tile">
+            <div className="label">Tied up now</div>
+            <div className="value">{fmtMoneyShort(tiedNow)}</div>
+            <div className="delta">
+              Stock {fmtMoneyShort(stock.cost)} · receivables {fmtMoneyShort(tied.receivables)} · deposits {fmtMoneyShort(tied.deposits)}
+            </div>
+          </div>
+          <div className="tile">
+            <div className="label">Peak, next {H} weeks</div>
+            <div className="value">{fmtMoneyShort(peak)}</div>
+            <div className="delta">Base case · balances due {fmtMoneyShort(tied.balances)}</div>
+          </div>
+          <div className="tile">
+            <div className="label">ABL can lend</div>
+            <div className="value">{fmtMoneyShort(abl?.capacity ?? 0)}</div>
+            <div className="delta">{abl && peak > (abl.capacity ?? 0) ? `${fmtMoneyShort(peak - (abl.capacity ?? 0))} short at the peak` : "Covers the peak"}</div>
+          </div>
+          <div className="tile">
+            <div className="label">Cost a year, cheapest mix</div>
+            <div className="value">{fmtMoneyShort(mix.cost)}</div>
+            <div className="delta">{mix.rate.toFixed(1)}% on the peak · ABL alone {abl ? `${abl.rate.toFixed(1)}%` : "—"}</div>
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
+          <div className="panel table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ways to fund the peak</th>
+                  <th className="right">Rate</th>
+                  <th className="right">Can fund</th>
+                  <th className="right">Cost a year</th>
+                </tr>
+              </thead>
+              <tbody>
+                {options.map((o) => (
+                  <tr key={o.id}>
+                    <td>
+                      <strong>{o.name}</strong>
+                      <div className="reason">{o.terms}</div>
+                    </td>
+                    <td className="right">{o.rate.toFixed(1)}%</td>
+                    <td className="right">{o.capacity === null ? "All of it" : fmtMoneyShort(o.capacity)}</td>
+                    <td className="right">
+                      {fmtMoneyShort(o.cost)}
+                      {o.funds < peak ? <div className="reason">on {fmtMoneyShort(o.funds)}</div> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="panel table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Return on stock</th>
+                  <th className="right">Stock at cost</th>
+                  <th className="right">Margin a year</th>
+                  <th className="right" title="Gross margin a year for each dollar of stock at cost">
+                    Return
+                  </th>
+                  <th className="right" title="Stock at cost beyond the cover Open to buy aims for">
+                    Beyond target cover
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {returns.map((r) => (
+                  <tr key={r.category}>
+                    <td>{r.category}</td>
+                    <td className="right">{fmtMoneyShort(r.stockCost)}</td>
+                    <td className="right">{fmtMoneyShort(r.marginYear)}</td>
+                    <td className={`right${r.gmroi !== null && r.gmroi < hurdle ? " late" : ""}`}>{r.gmroi === null ? "—" : `${fmt1(r.gmroi)}×`}</td>
+                    <td className="right">{r.excess > 0 ? fmtMoneyShort(r.excess) : "—"}</td>
+                  </tr>
+                ))}
+                <tr className="group-row">
+                  <td>All</td>
+                  <td className="right">{fmtMoneyShort(stock.cost)}</td>
+                  <td className="right">{fmtMoneyShort(returns.reduce((a, r) => a + r.marginYear, 0))}</td>
+                  <td className="right">{stock.cost ? `${fmt1(returns.reduce((a, r) => a + r.marginYear, 0) / stock.cost)}×` : "—"}</td>
+                  <td className="right">{fmtMoneyShort(returns.reduce((a, r) => a + Math.max(0, r.excess), 0))}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <details className="panel form-panel section" id="capital-rules">
+          <summary>
+            <span className="title">Rates and costs</span>
+            <span className="label">Replace with your own quotes</span>
+          </summary>
+          <form action={saveCapitalRules} className="form-panel" style={{ padding: 0 }}>
+            <div className="form-grid">
+              {CAPITAL_FIELDS.map(([key, label, step]) => (
+                <label className="field" key={key}>
+                  <span className="label">{label}</span>
+                  <input type="number" name={key} defaultValue={capital[key]} step={step} min={0} />
+                </label>
+              ))}
+            </div>
+            <button className="btn small" type="submit" disabled={session.role === "member"}>
+              Save
+            </button>
+          </form>
+        </details>
       </section>
 
       <section className="section">

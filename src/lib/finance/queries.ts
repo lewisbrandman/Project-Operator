@@ -10,7 +10,7 @@ export async function loadFinancePolicy(brandId: string, db?: Queryable): Promis
 export async function saveFinancePolicy(brandId: string, policy: FinancePolicy, db?: Queryable) {
   await query(
     `insert into finance_policies (brand_id, settings) values ($1, $2::jsonb)
-     on conflict (brand_id) do update set settings = excluded.settings, updated_at = now()`,
+     on conflict (brand_id) do update set settings = finance_policies.settings || excluded.settings, updated_at = now()`,
     [brandId, JSON.stringify(policy)],
     db,
   );
