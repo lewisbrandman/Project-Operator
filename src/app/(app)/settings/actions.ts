@@ -1,5 +1,7 @@
 "use server";
 
+import { cleanTags } from "@/lib/tags";
+import { safeUrl } from "@/lib/directory";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { audit } from "@/lib/audit";
@@ -87,6 +89,24 @@ export async function saveLogo(formData: FormData) {
   await audit({ brandId: session.brandId, actor: session.userId, action: "brand.logo.updated", details: { type: file.type, bytes: file.size } });
   revalidatePath("/", "layout");
   redirect("/settings#brand");
+}
+
+export async function saveProfile(formData: FormData) {
+  const session = await requireAdmin();
+  const tags = cleanTags(formData.getAll("tags").map(String));
+  const country = String(formData.get("country") ?? "").trim().toUpperCase();
+  const site = String(formData.get("site_url") ?? "").trim();
+  const siteUrl = site ? safeUrl(/^https?:\/\//i.test(site) ? site : `https://${site}`) : null;
+  if (site && !siteUrl) redirect("/settings?error=site_url#profile");
+  await query(`update brands set tags = $2, country = $3, site_url = $4 where id = $1`, [
+    session.brandId,
+    tags,
+    /^[A-Z]{2}$/.test(country) ? country : null,
+    siteUrl ? siteUrl.replace(/\/+$/, "") : null,
+  ]);
+  await audit({ brandId: session.brandId, actor: session.userId, action: "brand.profile.updated", details: { tags, country } });
+  revalidatePath("/", "layout");
+  redirect("/settings?profile=1#profile");
 }
 
 export async function removeLogo() {

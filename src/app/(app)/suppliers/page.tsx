@@ -7,6 +7,7 @@ import { daysBetween, isLate, STATUS_TEXT } from "@/lib/suppliers/logic";
 import { purchaseOrders, supplierList } from "@/lib/suppliers/queries";
 import { createSupplier } from "./actions";
 import { countryName, dueText, onTimeDot } from "./shared";
+import { SuppliersViews } from "./SuppliersViews";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
 export const metadata = { title: "Suppliers" };
@@ -32,6 +33,7 @@ export default async function SuppliersPage() {
         <div>
           <h1 className="display">Suppliers</h1>
         </div>
+        <SuppliersViews on="yours" />
       </div>
 
       <div className="tiles">

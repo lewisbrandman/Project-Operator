@@ -19,6 +19,8 @@ export type SupplierRow = {
   contactName: string | null;
   contactEmail: string | null;
   notes: string | null;
+  website: string | null;
+  directoryId: string | null;
   styles: number;
   openPos: number;
   openUnits: number;
@@ -102,6 +104,8 @@ export async function supplierList(brandId: string, options: { id?: string } = {
       contactName: (r.contact_name as string) ?? null,
       contactEmail: (r.contact_email as string) ?? null,
       notes: (r.notes as string) ?? null,
+      website: (r.website as string) ?? null,
+      directoryId: (r.directory_id as string) ?? null,
       styles: Number(r.styles),
       openPos: Number(r.open_pos),
       openUnits: Number(r.open_units),
@@ -354,7 +358,7 @@ export async function moveExpectedDate(brandId: string, userId: string, poId: st
 
 const SUPPLIER_COLUMNS = [
   "name", "kind", "status", "country", "city", "contact_name", "contact_email",
-  "lead_time_days", "deposit_pct", "balance_days", "currency", "incoterm", "moq_units", "notes",
+  "lead_time_days", "deposit_pct", "balance_days", "currency", "incoterm", "moq_units", "notes", "website", "directory_id",
 ] as const;
 const SUPPLIER_DEFAULTS: Partial<Record<(typeof SUPPLIER_COLUMNS)[number], unknown>> = {
   kind: "factory", status: "active", lead_time_days: 90, deposit_pct: 30, balance_days: 30, currency: "USD",

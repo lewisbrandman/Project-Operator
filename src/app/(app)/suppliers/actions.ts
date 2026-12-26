@@ -1,5 +1,6 @@
 "use server";
 
+import { safeUrl } from "@/lib/directory";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
@@ -15,6 +16,14 @@ const int = (f: FormData, k: string) => {
   return Number.isFinite(n) ? Math.round(n) : null;
 };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A supplier's website as a full https link, or null; "acme.com" becomes "https://acme.com/". */
+function website(v: string | null) {
+  if (!v) return null;
+  const url = safeUrl(/^https?:\/\//i.test(v) ? v : `https://${v}`);
+  if (!url) throw new Error("That website doesn't look right");
+  return url;
+}
 
 function supplierFields(f: FormData) {
   const email = text(f, "contact_email");
@@ -36,6 +45,7 @@ function supplierFields(f: FormData) {
     incoterm: text(f, "incoterm")?.toUpperCase() ?? null,
     moq_units: int(f, "moq_units"),
     notes: text(f, "notes"),
+    website: website(text(f, "website")),
   };
 }
 

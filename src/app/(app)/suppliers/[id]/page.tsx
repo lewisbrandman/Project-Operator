@@ -8,7 +8,7 @@ import { ago } from "@/lib/merch/rank";
 import { NEXT_STATUS, STATUS_TEXT } from "@/lib/suppliers/logic";
 import { purchaseOrders, supplierActivity, supplierList, supplierStyles } from "@/lib/suppliers/queries";
 import { advanceOrder, moveOrderDate, newPurchaseOrder, updateSupplier } from "../actions";
-import { countryName, dueText, onTimeDot } from "../shared";
+import { countryName, hostOf, dueText, onTimeDot } from "../shared";
 
 export const metadata = { title: "Supplier" };
 
@@ -82,6 +82,20 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
             {supplier.moqUnits ? ` · minimum ${fmtInt(supplier.moqUnits)} units` : ""}
           </p>
           {supplier.notes && <p className="terms">{supplier.notes}</p>}
+          {(supplier.website || supplier.contactEmail) && (
+            <p className="supplier-links">
+              {supplier.website && (
+                <a className="btn small ghost" href={supplier.website} target="_blank" rel="noopener noreferrer">
+                  {hostOf(supplier.website)} ↗
+                </a>
+              )}
+              {supplier.contactEmail && (
+                <a className="btn small ghost" href={`mailto:${supplier.contactEmail}`}>
+                  {supplier.contactEmail}
+                </a>
+              )}
+            </p>
+          )}
         </div>
       </div>
 
@@ -352,6 +366,10 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
                 <label className="field">
                   <span className="label">Contact email</span>
                   <input type="email" name="contact_email" defaultValue={supplier.contactEmail ?? ""} maxLength={200} />
+                </label>
+                <label className="field">
+                  <span className="label">Website</span>
+                  <input type="text" name="website" defaultValue={supplier.website ?? ""} placeholder="www.supplier.com" maxLength={200} />
                 </label>
               </div>
               <label className="field">

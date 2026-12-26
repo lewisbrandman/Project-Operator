@@ -3,7 +3,9 @@ import { loadPolicy } from "@/lib/allocation/load";
 import { GRADES } from "@/lib/allocation/types";
 import { query, queryOne } from "@/lib/db";
 import { fmtDate, fmtInt } from "@/lib/format";
-import { connectShop, removeLogo, saveLogo, syncNow, updateLocation, updatePolicy } from "./actions";
+import { connectShop, removeLogo, saveLogo, saveProfile, syncNow, updateLocation, updatePolicy } from "./actions";
+import { FOR_TAGS, MAKES_TAGS } from "@/lib/tags";
+import { HOME_COUNTRIES } from "@/lib/countries";
 import { brandLogo } from "@/lib/brands";
 import { INPUTS, inputStates, TAB_INPUTS, TAB_NAME, type TabKey } from "@/lib/inputs";
 
@@ -19,16 +21,17 @@ const ERRORS: Record<string, string> = {
   logo_empty: "Choose a logo file first.",
   logo_type: "Use an SVG, PNG, JPEG or WebP file.",
   logo_size: "That logo is over 200 KB. Use a smaller file.",
+  site_url: "That shop address doesn't look right. Use something like www.yourbrand.com.",
 };
 
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; connected?: string; sync?: string; saved?: string }>;
+  searchParams: Promise<{ error?: string; connected?: string; sync?: string; saved?: string; profile?: string }>;
 }) {
   const session = await requireSession();
   const sp = await searchParams;
-  const [states, shop, locations, bulk, policy, logo] = await Promise.all([
+  const [states, shop, locations, bulk, policy, logo, profile] = await Promise.all([
     inputStates(session.brandId),
     queryOne<{ shop_domain: string; installed_at: Date; last_synced_at: Date | null; scopes: string | null }>(
       `select shop_domain, installed_at, last_synced_at, scopes from shops
@@ -48,7 +51,9 @@ export default async function SettingsPage({
     ),
     loadPolicy(session.brandId),
     brandLogo(session.brandId),
+    queryOne<{ tags: string[]; country: string | null; site_url: string | null }>(`select tags, country, site_url from brands where id = $1`, [session.brandId]),
   ]);
+  const tags = new Set(profile?.tags ?? []);
   const canEdit = session.role !== "member";
 
   return (
@@ -108,6 +113,55 @@ export default async function SettingsPage({
             </div>
           )}
         </div>
+        <form action={saveProfile} className="panel profile-form" id="profile">
+          <fieldset disabled={!canEdit}>
+            <div className="profile-group">
+              <span className="label">Who you dress</span>
+              <div className="tag-checks">
+                {Object.entries(FOR_TAGS).map(([k, v]) => (
+                  <label key={k} className="tag-check">
+                    <input type="checkbox" name="tags" value={k} defaultChecked={tags.has(k)} />
+                    <span>{v}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="profile-group">
+              <span className="label">What you make</span>
+              <div className="tag-checks">
+                {Object.entries(MAKES_TAGS).map(([k, v]) => (
+                  <label key={k} className="tag-check">
+                    <input type="checkbox" name="tags" value={k} defaultChecked={tags.has(k)} />
+                    <span>{v}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="profile-row">
+              <label className="field">
+                <span className="label">Home country</span>
+                <select name="country" defaultValue={profile?.country ?? ""}>
+                  <option value="">Choose</option>
+                  {HOME_COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="label">Shop address</span>
+                <input type="text" name="site_url" defaultValue={profile?.site_url ?? ""} placeholder="www.yourbrand.com" maxLength={200} />
+              </label>
+              {canEdit && (
+                <button className="btn small" type="submit">
+                  Save
+                </button>
+              )}
+            </div>
+            {sp.profile && <div className="muted small-text">Saved. Suppliers and Finance now show what suits you.</div>}
+          </fieldset>
+        </form>
       </section>
 
       <section className="section" id="data">

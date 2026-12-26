@@ -1,10 +1,6 @@
 import { daysBetween, isLate, type PoStatus } from "@/lib/suppliers/logic";
 
-const COUNTRIES: Record<string, string> = {
-  PE: "Peru", PT: "Portugal", BD: "Bangladesh", VN: "Vietnam", TR: "Türkiye", CN: "China", IN: "India", IT: "Italy",
-  CA: "Canada", US: "United States", MX: "Mexico", KH: "Cambodia", LK: "Sri Lanka", ID: "Indonesia", PK: "Pakistan", GB: "United Kingdom",
-};
-export const countryName = (code: string | null) => (code ? (COUNTRIES[code] ?? code) : null);
+export { countryName } from "@/lib/countries";
 
 export function onTimeDot(rate: number) {
   return rate >= 0.9 ? "good" : rate >= 0.75 ? "warn" : "bad";
@@ -24,4 +20,13 @@ export function dueText(po: { status: PoStatus; expectedAt: Date | null; receive
   }
   const d = daysBetween(today, po.expectedAt);
   return { text: d === 0 ? "Today" : `${fmt(po.expectedAt)} · in ${d} d`, cls: d <= 14 ? "soon-text" : "" };
+}
+
+/** "acme.com" from "https://www.acme.com/en/". */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
 }

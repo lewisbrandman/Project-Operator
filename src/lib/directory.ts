@@ -33,6 +33,10 @@ export type DirectorySupplier = {
   contact: string | null;
   source: string | null;
   checkedOn: string | null;
+  domain: string | null;
+  why: string | null;
+  customers: string[];
+  scale: string | null;
 };
 
 export type CapitalSource = {
@@ -49,23 +53,33 @@ export type CapitalSource = {
   contact: string | null;
   source: string | null;
   checkedOn: string | null;
+  domain: string | null;
+  logo: string | null;
+  why: string | null;
 };
 
 type SupplierRow = {
   id: string; slug: string; name: string; country: string | null; city: string | null; website: string | null; kind: string;
   for_tags: string[]; makes_tags: string[]; specialties: string | null; certifications: string[]; min_order: string | null;
-  contact: string | null; source: string | null; checked_on: Date | null;
+  contact: string | null; source: string | null; checked_on: Date | null; domain: string | null; why: string | null; customers: string[]; scale: string | null;
 };
 const iso = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 const supplierOf = (r: SupplierRow): DirectorySupplier => ({
   id: r.id, slug: r.slug, name: r.name, country: r.country, city: r.city, website: r.website, kind: r.kind,
   forTags: r.for_tags, makesTags: r.makes_tags, specialties: r.specialties, certifications: r.certifications,
   minOrder: r.min_order, contact: r.contact, source: r.source, checkedOn: iso(r.checked_on),
+  domain: r.domain, why: r.why, customers: r.customers ?? [], scale: r.scale,
 });
 
 export async function brandTags(brandId: string, db?: Queryable): Promise<string[]> {
   const row = await queryOne<{ tags: string[] }>(`select tags from brands where id = $1`, [brandId], db);
   return row?.tags ?? [];
+}
+
+/** What the directory needs to know about a brand: its tags and home country. */
+export async function brandProfile(brandId: string, db?: Queryable): Promise<{ tags: string[]; country: string | null }> {
+  const row = await queryOne<{ tags: string[]; country: string | null }>(`select tags, country from brands where id = $1`, [brandId], db);
+  return { tags: row?.tags ?? [], country: row?.country ?? null };
 }
 
 /** The shared suppliers that suit a brand's tags. */
@@ -84,11 +98,13 @@ export async function capitalSources(tags: string[], db?: Queryable): Promise<Ca
   const rows = await query<{
     id: string; slug: string; name: string; kind: string; website: string | null; regions: string[]; for_tags: string[];
     makes_tags: string[]; size: string | null; terms: string | null; contact: string | null; source: string | null; checked_on: Date | null;
+    domain: string | null; logo: string | null; why: string | null;
   }>(`select * from capital_sources where verified order by kind, name`, [], db);
   return rows
     .map((r) => ({
       id: r.id, slug: r.slug, name: r.name, kind: r.kind, website: r.website, regions: r.regions, forTags: r.for_tags,
       makesTags: r.makes_tags, size: r.size, terms: r.terms, contact: r.contact, source: r.source, checkedOn: iso(r.checked_on),
+      domain: r.domain, logo: r.logo, why: r.why,
     }))
     .filter((c) => suits(c, tags));
 }
@@ -128,6 +144,19 @@ export function safeContact(v: unknown): string | null {
 const text = (v: unknown, max = 400) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter(Boolean) : []);
 const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v.trim()) ? v.trim().slice(0, 10) : null);
+/** "td.com" from "td.com", "www.td.com" or "https://www.td.com/ca/en". */
+export function domainOf(v: unknown): string | null {
+  if (typeof v !== "string" || !v.trim()) return null;
+  const t = v.trim().toLowerCase();
+  let host = t;
+  try {
+    host = new URL(/^https?:\/\//.test(t) ? t : `https://${t}`).hostname;
+  } catch {
+    return null;
+  }
+  host = host.replace(/^www\./, "");
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : null;
+}
 const country = (v: unknown) => (typeof v === "string" && /^[A-Za-z]{2}$/.test(v.trim()) ? v.trim().toUpperCase() : null);
 
 export function parseSupplier(raw: Record<string, unknown>) {
@@ -146,10 +175,14 @@ export function parseSupplier(raw: Record<string, unknown>) {
     specialties: text(raw.specialties),
     certifications: list(raw.certifications).slice(0, 12),
     minOrder: text(raw.min_order, 120),
-    contact: safeContact(raw.contact),
+    contact: safeContact(raw.contact) ?? safeContact(raw.email) ?? safeContact(raw.contact_page),
     source: safeUrl(raw.source),
     verified: raw.verified === true,
     checkedOn: day(raw.checked_on),
+    domain: domainOf(raw.domain) ?? domainOf(raw.website),
+    why: text(raw.why),
+    customers: list(raw.customers).slice(0, 12).map((c) => c.slice(0, 80)),
+    scale: text(raw.scale, 160),
   };
 }
 
@@ -167,44 +200,58 @@ export function parseCapital(raw: Record<string, unknown>) {
     makesTags: cleanTags(list(raw.makes)).filter(isMakesTag),
     size: text(raw.size, 160),
     terms: text(raw.terms),
-    contact: safeContact(raw.contact),
+    contact: safeContact(raw.contact) ?? safeContact(raw.email) ?? safeContact(raw.contact_page),
     source: safeUrl(raw.source),
     verified: raw.verified === true,
     checkedOn: day(raw.checked_on),
+    domain: domainOf(raw.domain) ?? domainOf(raw.website),
+    logo: safeUrl(raw.logo)?.startsWith("https:") ? safeUrl(raw.logo) : null,
+    why: text(raw.why),
   };
 }
 
-/** Upserts the research files' entries by slug. Returns how many of each were loaded. */
+/**
+ * Upserts the research files' entries by slug. An entry that was in the directory
+ * but has left a file stops showing, so a supplier found not to be real goes away.
+ * Returns how many of each were loaded.
+ */
 export async function loadDirectory(db: Queryable, suppliers: unknown[], capital: unknown[]) {
   let s = 0;
   let c = 0;
+  const supplierSlugs: string[] = [];
+  const capitalSlugs: string[] = [];
   for (const raw of suppliers) {
     const e = raw && typeof raw === "object" ? parseSupplier(raw as Record<string, unknown>) : null;
     if (!e) continue;
+    supplierSlugs.push(e.slug);
     await db.query(
-      `insert into directory_suppliers (slug, name, country, city, website, kind, for_tags, makes_tags, specialties, certifications, min_order, contact, source, verified, checked_on)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+      `insert into directory_suppliers (slug, name, country, city, website, kind, for_tags, makes_tags, specialties, certifications, min_order, contact, source, verified, checked_on, domain, why, customers, scale)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
        on conflict (slug) do update set name = excluded.name, country = excluded.country, city = excluded.city, website = excluded.website,
          kind = excluded.kind, for_tags = excluded.for_tags, makes_tags = excluded.makes_tags, specialties = excluded.specialties,
          certifications = excluded.certifications, min_order = excluded.min_order, contact = excluded.contact, source = excluded.source,
-         verified = excluded.verified, checked_on = excluded.checked_on, updated_at = now()`,
-      [e.slug, e.name, e.country, e.city, e.website, e.kind, e.forTags, e.makesTags, e.specialties, e.certifications, e.minOrder, e.contact, e.source, e.verified, e.checkedOn],
+         verified = excluded.verified, checked_on = excluded.checked_on, domain = excluded.domain, why = excluded.why,
+         customers = excluded.customers, scale = excluded.scale, updated_at = now()`,
+      [e.slug, e.name, e.country, e.city, e.website, e.kind, e.forTags, e.makesTags, e.specialties, e.certifications, e.minOrder, e.contact, e.source, e.verified, e.checkedOn, e.domain, e.why, e.customers, e.scale],
     );
     s += 1;
   }
   for (const raw of capital) {
     const e = raw && typeof raw === "object" ? parseCapital(raw as Record<string, unknown>) : null;
     if (!e) continue;
+    capitalSlugs.push(e.slug);
     await db.query(
-      `insert into capital_sources (slug, name, kind, website, regions, for_tags, makes_tags, size, terms, contact, source, verified, checked_on)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      `insert into capital_sources (slug, name, kind, website, regions, for_tags, makes_tags, size, terms, contact, source, verified, checked_on, domain, logo, why)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        on conflict (slug) do update set name = excluded.name, kind = excluded.kind, website = excluded.website, regions = excluded.regions,
          for_tags = excluded.for_tags, makes_tags = excluded.makes_tags, size = excluded.size, terms = excluded.terms,
          contact = excluded.contact, source = excluded.source, verified = excluded.verified,
-         checked_on = excluded.checked_on, updated_at = now()`,
-      [e.slug, e.name, e.kind, e.website, e.regions, e.forTags, e.makesTags, e.size, e.terms, e.contact, e.source, e.verified, e.checkedOn],
+         checked_on = excluded.checked_on, domain = excluded.domain, logo = excluded.logo, why = excluded.why, updated_at = now()`,
+      [e.slug, e.name, e.kind, e.website, e.regions, e.forTags, e.makesTags, e.size, e.terms, e.contact, e.source, e.verified, e.checkedOn, e.domain, e.logo, e.why],
     );
     c += 1;
   }
+  if (supplierSlugs.length) await db.query(`update directory_suppliers set verified = false, updated_at = now() where verified and not (slug = any($1))`, [supplierSlugs]);
+  if (capitalSlugs.length) await db.query(`update capital_sources set verified = false, updated_at = now() where verified and not (slug = any($1))`, [capitalSlugs]);
   return { suppliers: s, capital: c };
 }
