@@ -275,7 +275,7 @@ export function rankRegion(args: {
   const out: RankedItem[] = ordered.map((w) => {
     const block = w.block!;
     const flags = [...w.flags];
-    if (w.guard && w.isFrontDoor) flags.push("Front door: refill it first");
+    if (w.guard && w.isFrontDoor) flags.push("First buyers come back: refill it first");
     if (block === "pinned" && w.guard) flags.push(`Pinned, but ${w.guard}`);
     if (w.override?.action === "push" && w.guard) flags.push(`Pushed by hand, held back: ${w.guard}`);
     if (block === "pulled" && w.lastSoldInRegion && w.lastSoldInRegion.getTime() >= windowStart) {
@@ -333,7 +333,7 @@ function reasonFor(w: Work, block: Block, region: Region | null, policy: MerchPo
   if (block === "just_sold") return `Sold${where} ${ago(w.lastSoldInRegion!, now)}`;
   if (w.override?.action === "push") return `Pushed by hand${scope}`;
   if (w.rule === "front_door" && w.frontDoor !== null) {
-    return `Front door: its first-time buyers come back ${w.frontDoor.toFixed(2)}× as often as buyers like them, and${where} most orders are from new customers`;
+    return `First buyers come back: they return ${w.frontDoor.toFixed(2)}× as often as buyers like them, and${where} most orders are from new customers`;
   }
   if (w.rule === "under_seen" && e) {
     return `Converts, few see it: ${pct(e.buyRate)} of ${e.views} views${where} bought, ${pct(e.addRate)} added to cart`;

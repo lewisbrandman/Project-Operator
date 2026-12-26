@@ -13,8 +13,8 @@ const fmtDay = (d: Date) => new Date(d).toLocaleDateString("en-US", { month: "sh
 const times = (v: number) => `×${v.toFixed(2)}`;
 
 const CALL_TAG = {
-  front_door: { label: "Front door", tone: "good" },
-  weak_front_door: { label: "Weak front door", tone: "warn" },
+  front_door: { label: "First buyers come back", tone: "good" },
+  weak_front_door: { label: "First buyers rarely come back", tone: "warn" },
   too_few: { label: "Too few to judge", tone: "quiet" },
   usual: null,
 } as const;
@@ -303,7 +303,7 @@ export default async function OutreachPage() {
 
       <section className="section">
         <div className="section-head">
-          <h2 className="title">Front doors: first purchases that bring customers back</h2>
+          <h2 className="title">First Buys That Bring Customers Back</h2>
           <span className="label">
             {judged.length} style families with {FRONT_DOOR.minBuyers}+ first-time buyers · colours counted together
           </span>
@@ -353,7 +353,7 @@ export default async function OutreachPage() {
                     <td className="right">{fmtInt(r.orders)}</td>
                     <td className="right">{fmtPct(r.returningShare)}</td>
                     <td className="reason">
-                      {Math.round(r.returningShare * 100) < 40 ? "New region: front doors and proven sellers" : Math.round(r.returningShare * 100) > 60 ? "Home region: new arrivals" : "A mix of both"}
+                      {Math.round(r.returningShare * 100) < 40 ? "New region: first buys that bring people back, and proven sellers" : Math.round(r.returningShare * 100) > 60 ? "Home region: new arrivals" : "A mix of both"}
                     </td>
                   </tr>
                 ))}

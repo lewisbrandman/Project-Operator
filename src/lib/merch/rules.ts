@@ -33,7 +33,7 @@ export type RuleInfo = {
 
 export const RULES: Record<RuleId, RuleInfo> = {
   stock_guard: {
-    name: "Stock promise",
+    name: "Low Stock",
     short: "Sizes missing or stock low: kept off the top",
     when: "Too few sizes online, a key size out, too few units, or under three weeks of cover",
     then: "Any push is withdrawn and it is held back from the top until stock is back, so no one lands on a style they can't buy in their size. A front door is flagged to refill first",
@@ -41,7 +41,7 @@ export const RULES: Record<RuleId, RuleInfo> = {
     engagement: false,
   },
   just_sold: {
-    name: "Sold here",
+    name: "Just Sold Here",
     short: "Near the top in that region for a while",
     when: "A style sells in a region",
     then: "Takes one of the top places there for a while",
@@ -49,8 +49,8 @@ export const RULES: Record<RuleId, RuleInfo> = {
     engagement: false,
   },
   front_door: {
-    name: "Front door",
-    short: "Its first buyers come back: moved up",
+    name: "First Buyers Come Back",
+    short: "Moved up where buyers of it come back for more",
     when: "Its first-time buyers come back more than buyers like them, in a region still winning new customers",
     then: "Pushed up there, if its sizes are in stock, to bring in customers who return. Off until a holdout test backs it",
     effect: "push",
@@ -58,7 +58,7 @@ export const RULES: Record<RuleId, RuleInfo> = {
     customers: true,
   },
   looked_not_bought: {
-    name: "Looked at, not bought",
+    name: "Looked At, Not Bought",
     short: "Moved down until it sells",
     when: "Among the most viewed, with half the usual adds to cart or fewer, and selling no better than most",
     then: "Buried below the ranked styles until it converts; check price, photos, fit and sizes",
@@ -66,23 +66,23 @@ export const RULES: Record<RuleId, RuleInfo> = {
     engagement: true,
   },
   under_seen: {
-    name: "Converts, few see it",
-    short: "Moved up so more shoppers see it",
+    name: "Few Looks, Many Buys",
+    short: "Moved up so more people see it",
     when: "Turns views into purchases half as well again as most, but is seen less than most",
     then: "Pushed up, so more shoppers see it",
     effect: "push",
     engagement: true,
   },
   rising: {
-    name: "Interest rising",
-    short: "Moved up while interest lasts",
+    name: "More People Looking",
+    short: "Moved up while the looks keep coming",
     when: "Views up by half or more on the week before",
     then: "Pushed up while the interest lasts",
     effect: "push",
     engagement: true,
   },
   selling: {
-    name: "Selling fastest",
+    name: "Selling Fastest",
     short: "Gets the top places",
     when: "Among the hottest sellers, here and everywhere",
     then: "Pushed: the best places, and the ad budget",
@@ -90,7 +90,7 @@ export const RULES: Record<RuleId, RuleInfo> = {
     engagement: false,
   },
   clearing: {
-    name: "Too much stock",
+    name: "Too Much Stock",
     short: "Shown every Nth place until it sells through",
     when: "No longer new, with more weeks of cover than the limit",
     then: "Gets every Nth place, so it sells through",
@@ -98,7 +98,7 @@ export const RULES: Record<RuleId, RuleInfo> = {
     engagement: false,
   },
   carted_not_bought: {
-    name: "Carted, not bought",
+    name: "Left in Cart",
     short: "Goes on a cart reminder email",
     when: "Added to cart, but bought from the cart less than half as often as most",
     then: "Goes on the cart-recovery email list; check sizes and shipping",

@@ -146,7 +146,7 @@ describe("rules", () => {
     expect(find(r, "key-out").flags).toContain("Sold in Ontario 2 h ago, held back: key size M out online");
     expect(find(r, "low-cover").reason).toBe("Held back: 2 weeks of cover left");
     expect(find(r, "door-out").reason).toMatch(/^Held back: key sizes L, XL out online\. Its first-time buyers come back more than most, so refill it first$/);
-    expect(find(r, "door-out").flags).toContain("Front door: refill it first");
+    expect(find(r, "door-out").flags).toContain("First buyers come back: refill it first");
     expect(find(run({ promiseCoverWeeks: 0 }), "low-cover").block).not.toBe("pulled");
   });
 
@@ -160,7 +160,7 @@ describe("rules", () => {
     expect(find(run(), "door").rule).not.toBe("front_door");
     const door = find(run(on), "door");
     expect(door).toMatchObject({ call: "push", rule: "front_door" });
-    expect(door.reason).toMatch(/^Front door: its first-time buyers come back 1\.41× as often/);
+    expect(door.reason).toMatch(/^First buyers come back: they return 1\.41× as often/);
     expect(door.position).toBeLessThan(find(run(), "door").position);
     // Not where most orders already come from returning customers, and not with sizes missing.
     expect(find(run(on, REGIONS.find((r) => r.code === "US-NY")!), "door").rule).not.toBe("front_door");

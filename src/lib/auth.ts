@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { query, queryOne } from "./db";
-import { randomToken, sha256Hex, verifyPassword } from "./crypto";
+import { hashPassword, randomToken, sha256Hex, verifyPassword } from "./crypto";
+import { isStaffEmail } from "./google";
 import { daysBehind, keepDemoCurrent } from "./demo-clock";
 import { clearScenarioCache } from "./scenarios/load";
 
@@ -33,6 +34,32 @@ export async function authenticate(email: string, password: string) {
   );
   if (!membership) return null;
   return { userId: user.id, brandId: membership.brand_id };
+}
+
+/**
+ * Google sign-in: the user with this verified email and their first brand.
+ * Operator's own team (OPERATOR_STAFF_EMAILS) get a user on first sign-in and
+ * access to every brand; anyone else needs a user already.
+ */
+export async function signInWithEmail(email: string): Promise<{ userId: string; brandId: string; staff: boolean } | null> {
+  const staff = isStaffEmail(email);
+  let user = await queryOne<{ id: string }>(`select id from users where email = $1`, [email]);
+  if (!user && staff) {
+    user = await queryOne<{ id: string }>(
+      `insert into users (email, name, password_hash, is_staff) values ($1, $2, $3, true) returning id`,
+      [email, email.split("@")[0], await hashPassword(randomToken(24))],
+    );
+  }
+  if (!user) return null;
+  if (staff) {
+    await query(`update users set is_staff = true where id = $1`, [user.id]);
+    await query(`insert into memberships (user_id, brand_id, role) select $1, id, 'admin' from brands on conflict (user_id, brand_id) do nothing`, [user.id]);
+  }
+  const membership = await queryOne<{ brand_id: string }>(
+    `select m.brand_id from memberships m join brands b on b.id = m.brand_id where m.user_id = $1 order by b.is_demo, b.created_at limit 1`,
+    [user.id],
+  );
+  return membership ? { userId: user.id, brandId: membership.brand_id, staff } : null;
 }
 
 export async function createSession(userId: string, brandId: string) {
@@ -112,6 +139,12 @@ export async function switchBrand(userId: string, brandId: string): Promise<bool
   const jar = await cookies();
   const token = jar.get(COOKIE_NAME)?.value;
   if (!token) return false;
+  await query(
+    `insert into memberships (user_id, brand_id, role)
+     select $1, $2, 'admin' from users u where u.id = $1 and u.is_staff and exists (select 1 from brands where id = $2)
+     on conflict (user_id, brand_id) do nothing`,
+    [userId, brandId],
+  );
   const rows = await query(
     `update sessions s set brand_id = $3
       where s.token_hash = $1 and s.user_id = $2
