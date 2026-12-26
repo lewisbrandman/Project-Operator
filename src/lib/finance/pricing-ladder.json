@@ -1,0 +1,97 @@
+{
+ "base_rates": {
+  "SOFR": "4.19%",
+  "CORRA": "2.82%",
+  "as_of": "2026-12-23",
+  "note": "All-in figures are the margin added to the overnight rate on that date, as a guide only; term rates differ slightly."
+ },
+ "rows": [
+  {
+   "type": "Bank revolver for a large, cash-rich retailer",
+   "margin": "CORRA or SOFR + 0.45% to 2.45%",
+   "all_in_today": "about 3.27% to 5.27% in Canadian dollars",
+   "examples": [
+    {
+     "who": "Aritzia",
+     "what": "$300 million revolver to Oct 2030, nothing drawn at 1 Mar 2026",
+     "source": "https://s21.q4cdn.com/489771965/files/doc_financials/2026/q4/Aritzia-Inc-Q4-2026-MDA.pdf"
+    }
+   ]
+  },
+  {
+   "type": "Bank asset-based revolver",
+   "margin": "SOFR or CORRA + 1.50% to 2.50%",
+   "all_in_today": "about 5.69% to 6.69% in US dollars; 4.32% to 5.32% in Canadian dollars",
+   "examples": [
+    {
+     "who": "Duluth Trading",
+     "what": "$100 million with BMO at SOFR + 1.50% (2025)",
+     "source": "https://ng.investing.com/news/sec-filings/duluth-holdings-secures-new-100-million-credit-facility-93CH-1895712"
+    },
+    {
+     "who": "Citi Trends",
+     "what": "$75 million at SOFR + 1.5% to 2.0% (2025)",
+     "source": "https://ng.investing.com/news/sec-filings/citi-trends-secures-credit-agreement-extension-to-2030-93CH-1867287"
+    },
+    {
+     "who": "Birks Group",
+     "what": "Wells Fargo revolver at CORRA or SOFR + 2.00% to 2.50% (2026)",
+     "source": "https://www.businesswire.com/news/home/20260605004699/en/Birks-Group-Announces-the-Closing-of-a-New-Term-Loan-Facility-With-Gordon-Brothers-Replacing-Its-Former-Term-Loan-Facility-and-the-Extension-of-Its-Revolver-Facility-With-Wells-Fargo"
+    }
+   ]
+  },
+  {
+   "type": "Bank cash-flow revolver and term loan",
+   "margin": "SOFR + 3.25% to 3.75%",
+   "all_in_today": "about 7.44% to 7.94%",
+   "examples": [
+    {
+     "who": "a.k.a. Brands",
+     "what": "$85 million term loan and about $35 million revolver to Oct 2028 (2025)",
+     "source": "https://www.businesswire.com/news/home/20251015624069/en/AKA-Brands-Strengthens-Balance-Sheet-with-Refinancing"
+    }
+   ]
+  },
+  {
+   "type": "Non-bank asset-based revolver",
+   "margin": "SOFR + 5.75%",
+   "all_in_today": "about 9.94%",
+   "examples": [
+    {
+     "who": "Allbirds",
+     "what": "$75 million from Second Avenue Capital Partners to June 2028 (2025)",
+     "source": "https://www.sfnet.com/home/chapters/canada/news-detail/2025/06/30/allbirds-secures-$75-million-credit-facility-launches-atm-program"
+    }
+   ]
+  },
+  {
+   "type": "Non-bank term loan behind a revolver",
+   "margin": "CORRA or SOFR + 6.75% to 8.25%",
+   "all_in_today": "about 9.57% to 12.44%",
+   "examples": [
+    {
+     "who": "Birks Group",
+     "what": "C$32.5 million from Gordon Brothers at CORRA + 6.75% to 7.75% (2026)",
+     "source": "https://www.businesswire.com/news/home/20260605004699/en/Birks-Group-Announces-the-Closing-of-a-New-Term-Loan-Facility-With-Gordon-Brothers-Replacing-Its-Former-Term-Loan-Facility-and-the-Extension-of-Its-Revolver-Facility-With-Wells-Fargo"
+    },
+    {
+     "who": "Lands' End",
+     "what": "$260 million at SOFR (2% floor) + 8.25%, stepping down to 7.75% (2024)",
+     "source": "https://www.globenewswire.com/news-release/2024/01/02/2802673/30720/en/Lands-End-Announces-New-Term-Loan.html"
+    }
+   ]
+  },
+  {
+   "type": "Average rate actually paid, Canadian retailer",
+   "margin": "6.53% average in fiscal 2024",
+   "all_in_today": null,
+   "examples": [
+    {
+     "who": "Groupe Dynamite",
+     "what": "Revolver up to C$312 million; margin set by a financial ratio",
+     "source": "https://filecache.investorroom.com/mr5ircnw_groupdynamite/108/Q4_2024_Financial_Statements_EN.pdf"
+    }
+   ]
+  }
+ ]
+}

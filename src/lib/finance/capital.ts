@@ -6,7 +6,7 @@ import { query, queryOne, type Queryable } from "../db";
  * and what each way of funding it would cost a year.
  *
  * The rates are starting points a brand replaces with its own quotes. Sources
- * for the defaults (December 2026): SOFR 4.17% on Dec 17 (sofrrate.com); bank
+ * for the defaults (December 2026): SOFR 4.19% on Dec 23 (was 4.17% on Dec 17, sofrrate.com); bank
  * revolvers SOFR + 1.75 to 2.75 and non-bank ABL SOFR + 4.00 to 4.50 (ABF
  * Journal, July 2026); 91% of 2026 middle-market buyout loans priced under
  * SOFR + 5.50 (Capstone Partners, Q3 2026); revenue-linked e-commerce
@@ -44,7 +44,8 @@ export type CapitalSettings = {
 };
 
 export const DEFAULT_CAPITAL: CapitalSettings = {
-  sofr: 4.17,
+  // SOFR 4.19% on 23 Dec 2026, as read by the research thread (db/directory/disclosed-terms.json).
+  sofr: 4.19,
   ablSpread: 2.25,
   ablLimit: 0,
   inventoryAdvance: 55,
