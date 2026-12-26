@@ -1,4 +1,5 @@
 import { query, queryOne, type Queryable } from "../db";
+import { productUrl, storeUrl } from "../brands";
 import { customerNumber, inHoldout, LISTS, secondOrderSchedule } from "./customers";
 import { loadModel, secondOrderCatalog, type Look } from "./queries";
 
@@ -32,7 +33,7 @@ export const DEFAULT_FOLLOW_UP: FollowUpSettings = {
   subject: "",
   picks: 2,
   lifeYears: 10,
-  joke: true,
+  joke: false,
   aboutMe: "",
 };
 
@@ -104,59 +105,82 @@ export function shortName(style: string) {
   return words.length > 1 && /^[A-Z][a-z]+$/.test(words[0]!) && !GENERIC_FIRST.test(words[0]!) ? words[0]! : style.trim();
 }
 
-/** A care line that fits the piece, so the note gives something before it asks. */
-export function careTip(style: string) {
-  if (/flock|print|graphic|emboss/i.test(style)) return "Wash it inside out and skip the dryer, and it'll beat that.";
-  if (/sweater|knit|cardigan|cashmere|merino/i.test(style)) return "Fold it rather than hang it, and it'll beat that.";
-  if (/fleece|jogger|sweatpant|sweatshirt|hoodie|sweatshort/i.test(style)) return "Wash it cold and skip the dryer, and it'll beat that.";
-  if (/swim|trunk/i.test(style)) return "Rinse it in cold water after the pool or the sea, and it'll beat that.";
-  if (/jacket|bomber|coat|parka|vest/i.test(style)) return "Hang it on a wide hanger, and it'll beat that.";
-  return "Wash it cold and hang it to dry, and it'll beat that.";
+/** What a customer calls the piece, since nobody knows a style's name: "tee" for "Angus All Over Flocked Tee". */
+const ITEMS: [RegExp, string][] = [
+  [/^(tee|tees|t-shirt|t-shirts|tshirt)$/, "tee"],
+  [/^(trunk|trunks)$/, "swim trunks"],
+  [/^(jogger|joggers)$/, "joggers"],
+  [/^(sweatpant|sweatpants)$/, "sweatpants"],
+  [/^(pant|pants|trouser|trousers|chino|chinos)$/, "pants"],
+  [/^(jean|jeans)$/, "jeans"],
+  [/^(short|shorts|sweatshort|sweatshorts)$/, "shorts"],
+  [/^(sock|socks)$/, "socks"],
+  [/^(polo|sweatshirt|hoodie|sweater|cardigan|jacket|bomber|vest|coat|parka|overshirt|shirt|henley|crewneck|cap|hat|beanie|belt|bag|dress|skirt|top|tank|boxer|boxers|brief|briefs)$/, ""],
+];
+
+const PAIRS = new Set(["swim trunks", "joggers", "sweatpants", "pants", "jeans", "shorts", "socks", "boxers", "briefs"]);
+
+export function plainName(style: string): { item: string; plural: boolean } {
+  const words = style.toLowerCase().replace(/[^a-z\s-]/g, " ").split(/\s+/).filter(Boolean);
+  for (let i = words.length - 1; i >= 0; i--) {
+    const hit = ITEMS.find(([re]) => re.test(words[i]!));
+    if (hit) {
+      const item = hit[1] || words[i]!;
+      return { item, plural: PAIRS.has(item) };
+    }
+  }
+  return { item: words[words.length - 1] ?? "piece", plural: false };
 }
 
 /**
- * The note one customer gets, from someone on the brand's merchandising team.
- * Short and plain, like a person wrote it, built on three simple findings:
- * people appreciate being reached out to far more than we expect (Liu et al.,
- * 2022); a specific thank-you lands better than we expect (Kumar & Epley,
- * 2018); asking a question makes people like you more (Huang et al., 2017,
- * Harvard). So: thank them for the piece, ask how it's going, show two things
- * that go with it. No discount, no pitch.
+ * The note one customer gets, from the brand's merchandising team. Three lines at
+ * most, because nobody reads more: a thank-you and a question (Kumar & Epley, 2018;
+ * Huang et al., 2017, Harvard: thanks and questions land better than people expect),
+ * the team's own view of what goes with the piece (people lean on expert advice),
+ * and an offer to find them something else, even a size not showing online
+ * (special treatment). The piece is called what the customer calls it ("the tee"),
+ * never by its style name. No discount, no pitch, no promises.
  */
 export function writeFollowUp(s: FollowUpSettings, brandName: string, bought: Bought, picks: PickCard[]): FollowUpEmail {
   const name = s.senderName.trim() || "Your name";
   const title = s.senderTitle.trim() || "Merchandising";
   const short = shortName(bought.style);
+  const { item, plural: they } = plainName(bought.style);
   const n = picks.length;
   const these = n === 1 ? "this one" : `these ${WORDS[n] ?? n}`;
   const inSize = `${n === 1 ? "It's" : n === 2 ? "Both are" : "All are"}${bought.message === 2 ? " still" : ""} in your size.`;
   const about = s.aboutMe.trim().replace(/([^.!?])$/, "$1.");
   const wear = wearLeft(bought.days, s.lifeYears);
   const wearText = `${wear.years ? `${plural(wear.years, "year")} and ` : ""}${plural(wear.days, "day")}`;
-  const auto = bought.message === 2 ? `Checking in on the ${short}` : `How's the ${short}?`;
+  const team = `the ${brandName} merchandising team`;
+  const auto = bought.message === 2 ? `Checking in, from ${team}` : `From ${team}`;
   const subject = (s.subject.trim() || auto)
     .replace(/\{short\}/g, short)
     .replace(/\{style\}/g, bought.style)
+    .replace(/\{item\}/g, item)
     .replace(/\{days\}/g, String(bought.days));
   const picksLine =
-    bought.basis === "came_back" ? `People who bought the ${short} tend to come back for ${these}. ${inSize}` : `I think ${these} would go well with it. ${inSize}`;
+    bought.basis === "came_back"
+      ? `Our view on the merchandising team is that people who buy the ${item} come back for ${these}. ${inSize}`
+      : `Our view on the merchandising team is that ${these} go${n === 1 ? "es" : ""} well with it. ${inSize}`;
+  const help = "If something else catches your eye, even if it isn't showing in your size online, let us know and we'll see if we can make it work.";
 
   const base = { from: `${name}, ${brandName}`, fromEmail: s.senderEmail.trim(), subject, greeting: `Hi ${FIRST_NAME},`, picks, signoff: [name, `${title}, ${brandName}`] };
   if (bought.message === 2) {
     return {
       ...base,
       preview: "Still going strong?",
-      paragraphs: [`It's been ${plural(bought.days, "day")} since you picked up the ${short}. Still going strong?`, picksLine],
+      paragraphs: [`It's been ${plural(bought.days, "day")} since you picked up the ${item}. Still going strong?`, picksLine, help],
       closing: [],
       ps: null,
     };
   }
   return {
     ...base,
-    preview: "Quick question.",
-    paragraphs: [`Thanks for picking up the ${short} ${plural(bought.days, "day")} ago. How's it wearing?${about ? ` ${about}` : ""}`, picksLine],
+    preview: `${n === 1 ? "A pick" : `${WORDS[n] ? WORDS[n]![0]!.toUpperCase() + WORDS[n]!.slice(1) : n} picks`} in your size.`,
+    paragraphs: [`Thanks for picking up the ${item} ${plural(bought.days, "day")} ago. ${they ? "How are they" : "How's it"} wearing?${about ? ` ${about}` : ""}`, picksLine, help],
     closing: [],
-    ps: s.joke && (wear.years > 0 || wear.days > 0) ? `P.S. By our count it has ${wearText} left in it. ${careTip(bought.style)}` : null,
+    ps: s.joke && (wear.years > 0 || wear.days > 0) ? `P.S. By our count ${they ? "they have" : "it has"} ${wearText} left in ${they ? "them" : "it"}.` : null,
   };
 }
 
@@ -246,22 +270,10 @@ export async function pickCards(brandId: string, handles: string[], db?: Queryab
         color: r.color,
         price: r.price === null ? null : Number(r.price),
         imageUrl: r.image_url,
-        url: store ? `${store}/products/${encodeURIComponent(r.handle)}` : null,
+        url: productUrl(store, r.handle),
       },
     ]),
   );
-}
-
-/** The brand's storefront: its site address if set, else its connected Shopify store. */
-export async function storeUrl(brandId: string, db?: Queryable): Promise<string | null> {
-  const row = await queryOne<{ site_url: string | null; shop_domain: string | null }>(
-    `select b.site_url, (select s.shop_domain from shops s where s.brand_id = b.id and s.uninstalled_at is null order by s.installed_at desc limit 1) as shop_domain
-       from brands b where b.id = $1`,
-    [brandId],
-    db,
-  );
-  const url = row?.site_url ?? (row?.shop_domain ? `https://${row.shop_domain}` : null);
-  return url ? url.replace(/\/+$/, "") : null;
 }
 
 /** One day's follow-ups as CSV for the email tool: the id it matches on, the group, and the note in plain text. */

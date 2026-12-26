@@ -31,3 +31,20 @@ export async function myBrands(userId: string): Promise<MyBrand[]> {
   );
   return rows.map((r) => ({ id: r.id, name: r.name, isDemo: r.is_demo, logo: r.logo, role: r.role }));
 }
+
+/** The brand's own shop on the web: its site address, else its Shopify domain. No trailing slash. */
+export async function storeUrl(brandId: string, db?: Queryable): Promise<string | null> {
+  const row = await queryOne<{ site_url: string | null; shop_domain: string | null }>(
+    `select b.site_url, (select s.shop_domain from shops s where s.brand_id = b.id and s.uninstalled_at is null order by s.installed_at desc limit 1) as shop_domain
+       from brands b where b.id = $1`,
+    [brandId],
+    db,
+  );
+  const url = row?.site_url ?? (row?.shop_domain ? `https://${row.shop_domain}` : null);
+  return url ? url.replace(/\/+$/, "") : null;
+}
+
+/** A product's page on the brand's shop, or null when either is unknown. */
+export function productUrl(store: string | null, handle: string | null | undefined): string | null {
+  return store && handle ? `${store}/products/${encodeURIComponent(handle)}` : null;
+}

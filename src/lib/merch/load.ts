@@ -286,12 +286,13 @@ export type RecentSale = {
   where: string;
   regionCode: string | null;
   imageUrl: string | null;
+  handle: string | null;
 };
 
 /** The latest retail and online sales, in one region or everywhere. */
 export async function recentSales(brandId: string, region: Region | null, regions: Region[], limit = 12, db?: Queryable): Promise<RecentSale[]> {
-  const rows = await query<{ at: Date; title: string; color: string | null; size: string | null; units: number; location: string | null; channel: string; region_code: string | null; image_url: string | null }>(
-    `select o.created_at as at, p.title, v.color, v.size, ol.net_quantity as units, l.name as location, o.channel, o.region_code, p.image_url
+  const rows = await query<{ at: Date; title: string; color: string | null; size: string | null; units: number; location: string | null; channel: string; region_code: string | null; image_url: string | null; handle: string | null }>(
+    `select o.created_at as at, p.title, v.color, v.size, ol.net_quantity as units, l.name as location, o.channel, o.region_code, p.image_url, p.handle
        from order_lines ol
        join orders o on o.id = ol.order_id
        join variants v on v.id = ol.variant_id
@@ -316,6 +317,7 @@ export async function recentSales(brandId: string, region: Region | null, region
       where: r.location ?? (r.channel === "online" ? "Online" : "Other"),
       regionCode: r.region_code,
       imageUrl: r.image_url,
+      handle: r.handle,
     }));
 }
 

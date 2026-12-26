@@ -459,3 +459,12 @@ a.email-pick:hover .email-pick-title { text-decoration: underline; }
 .google-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
 .login-or { display: flex; align-items: center; gap: 12px; color: var(--text-3); font-size: 12px; }
 .login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.period-picker { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.period-custom { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.period-custom input[type="date"] { padding: 6px 10px; font-size: 13px; border-radius: 999px; background: var(--surface); color-scheme: dark; }
+.head-title { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+a.product-link { color: inherit; }
+a.product-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+a.product-link:hover .thumb, a.product-link:hover .art { opacity: 0.9; }
+a.card-art-link { position: absolute; inset: 0; display: block; }
+a.card-art-link:hover { text-decoration: none; }

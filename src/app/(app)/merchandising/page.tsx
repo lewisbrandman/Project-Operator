@@ -3,6 +3,8 @@ import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { LocalTime } from "@/components/LocalTime";
 import { ProductArt, Thumb } from "@/components/ProductArt";
+import { ProductLink } from "@/components/ProductLink";
+import { productUrl, storeUrl } from "@/lib/brands";
 import { requireSession } from "@/lib/auth";
 import { queryOne } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -44,7 +46,7 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
     engagementSources(session.brandId),
   ]);
   const region = ranking.region;
-  const sales = await recentSales(session.brandId, region, regions, 14);
+  const [sales, store] = await Promise.all([recentSales(session.brandId, region, regions, 14), storeUrl(session.brandId)]);
   const now = ranking.generatedAt;
   const where = region?.name ?? "every region";
 
@@ -147,7 +149,9 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
             {rail.map((r) => (
               <article className="card" key={r.item.key}>
                 <div className="card-art">
-                  <ProductArt title={r.item.title} category={r.item.category} color={r.item.color} imageUrl={r.item.imageUrl} />
+                  <ProductLink url={productUrl(store, r.item.handle)} title={r.item.title} className="card-art-link">
+                    <ProductArt title={r.item.title} category={r.item.category} color={r.item.color} imageUrl={r.item.imageUrl} />
+                  </ProductLink>
                   {r.badge && (
                     <span className={`badge ${r.badge.startsWith("Just sold") ? "hot" : ""}`}>
                       <span className="dot" />
@@ -157,7 +161,9 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
                   <span className="pos">{String(r.position).padStart(2, "0")}</span>
                 </div>
                 <div className="card-body">
-                  <h3>{r.item.title}</h3>
+                  <h3>
+                    <ProductLink url={productUrl(store, r.item.handle)}>{r.item.title}</ProductLink>
+                  </h3>
                   <div className="muted card-meta">
                     {r.item.color || "One colour"}
                     {r.item.price !== null && <> · {fmtMoney(r.item.price)}</>}
@@ -266,10 +272,12 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
               {sales.length === 0 && <div className="empty">No retail or online sales {region ? `in ${region.name} ` : ""}in 7 days.</div>}
               {sales.map((s, i) => (
                 <div className="feed-row with-thumb" key={i}>
-                  <Thumb title={s.title} color={s.color} imageUrl={s.imageUrl} />
+                  <ProductLink url={productUrl(store, s.handle)} title={s.title}>
+                    <Thumb title={s.title} color={s.color} imageUrl={s.imageUrl} />
+                  </ProductLink>
                   <div>
                     <div>
-                      {s.title}
+                      <ProductLink url={productUrl(store, s.handle)}>{s.title}</ProductLink>
                       <span className="muted">
                         {" "}
                         · {s.color ?? "One colour"}
@@ -337,7 +345,7 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <Row key={r.item.key} r={r} regionCode={region?.code ?? null} regional={!!region} minViews={policy.minViews} />
+                  <Row key={r.item.key} r={r} regionCode={region?.code ?? null} regional={!!region} minViews={policy.minViews} store={store} />
                 ))}
               </tbody>
             </table>
@@ -439,7 +447,7 @@ function CallTile({ call, count, total }: { call: Call; count: number; total: nu
   );
 }
 
-function Row({ r, regionCode, regional, minViews }: { r: RankedItem; regionCode: string | null; regional: boolean; minViews: number }) {
+function Row({ r, regionCode, regional, minViews, store }: { r: RankedItem; regionCode: string | null; regional: boolean; minViews: number; store: string | null }) {
   const e = r.engagement;
   const c = CALLS[r.call];
   const o = r.override;
@@ -449,9 +457,13 @@ function Row({ r, regionCode, regional, minViews }: { r: RankedItem; regionCode:
       <td className="right muted">{r.position || "—"}</td>
       <td className="style-cell">
         <div className="with-thumb top">
-          <Thumb title={r.item.title} color={r.item.color} category={r.item.category} imageUrl={r.item.imageUrl} />
+          <ProductLink url={productUrl(store, r.item.handle)} title={r.item.title}>
+            <Thumb title={r.item.title} color={r.item.color} category={r.item.category} imageUrl={r.item.imageUrl} />
+          </ProductLink>
           <div>
-            <div>{r.item.title}</div>
+            <div>
+              <ProductLink url={productUrl(store, r.item.handle)}>{r.item.title}</ProductLink>
+            </div>
             <div className="muted small-text">
               {r.item.color || "One colour"}
               {r.item.category ? ` · ${r.item.category}` : ""}

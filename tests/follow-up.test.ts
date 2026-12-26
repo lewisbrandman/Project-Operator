@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careTip, DEFAULT_FOLLOW_UP, followUpCsv, shortName, wearLeft, writeFollowUp, type Bought } from "../src/lib/marketing/follow-up";
+import { DEFAULT_FOLLOW_UP, followUpCsv, plainName, shortName, wearLeft, writeFollowUp, type Bought } from "../src/lib/marketing/follow-up";
 
 const PICKS = [
   { handle: "olek-sweatshirt", title: "Olek Embossed Sweatshirt", color: "Pastel Yellow", price: 145, imageUrl: null, url: "https://shop.example/products/olek-sweatshirt" },
@@ -15,36 +15,51 @@ describe("follow-up email", () => {
     expect(wearLeft(5000, 10)).toEqual({ years: 0, days: 0 });
   });
 
-  it("calls a style by its own name when it has one", () => {
+  it("calls the piece what a customer calls it, not its style name", () => {
     expect(shortName("Angus All Over Flocked Tee")).toBe("Angus");
-    expect(shortName("Classic Pique Polo")).toBe("Classic Pique Polo");
-    expect(careTip("Angus All Over Flocked Tee")).toMatch(/inside out/);
-    expect(careTip("Lenny Johnny Collar Sweater")).toMatch(/Fold it/);
+    expect(plainName("Angus All Over Flocked Tee")).toEqual({ item: "tee", plural: false });
+    expect(plainName("Classic Pique Polo")).toEqual({ item: "polo", plural: false });
+    expect(plainName('Garry Jacquard Sweatshorts 8"')).toEqual({ item: "shorts", plural: true });
+    expect(plainName("Terrence Brushed Fleece Jogger")).toEqual({ item: "joggers", plural: true });
+    expect(plainName("Kaysen Print Swim Trunks")).toEqual({ item: "swim trunks", plural: true });
+    expect(plainName("Haiden Relaxed Zip Hoodie")).toEqual({ item: "hoodie", plural: false });
   });
 
-  it("writes a short, plain note: thanks, a question, two picks", () => {
+  it("writes three lines from the merchandising team: thanks, their view, an offer to help", () => {
     const s = { ...DEFAULT_FOLLOW_UP, senderName: "Alex Chen", senderEmail: "alex@example.com" };
     const e = writeFollowUp(s, "Psycho Bunny", ANGUS, PICKS);
-    expect(e.subject).toBe("How's the Angus?");
+    expect(e.subject).toBe("From the Psycho Bunny merchandising team");
+    expect(e.preview).toBe("Two picks in your size.");
     expect(e.greeting).toBe("Hi {{ first_name }},");
-    expect(e.paragraphs).toEqual(["Thanks for picking up the Angus 34 days ago. How's it wearing?", "People who bought the Angus tend to come back for these two. Both are in your size."]);
+    expect(e.paragraphs).toEqual([
+      "Thanks for picking up the tee 34 days ago. How's it wearing?",
+      "Our view on the merchandising team is that people who buy the tee come back for these two. Both are in your size.",
+      "If something else catches your eye, even if it isn't showing in your size online, let us know and we'll see if we can make it work.",
+    ]);
+    expect(e.paragraphs.join(" ")).not.toMatch(/Angus/);
     expect(e.closing).toEqual([]);
     expect(e.signoff).toEqual(["Alex Chen", "Merchandising, Psycho Bunny"]);
-    expect(e.ps).toBe("P.S. By our count it has 9 years and 331 days left in it. Wash it inside out and skip the dryer, and it'll beat that.");
+    expect(e.ps).toBeNull();
+    expect(writeFollowUp({ ...s, joke: true }, "Psycho Bunny", ANGUS, PICKS).ps).toBe("P.S. By our count it has 9 years and 331 days left in it.");
     expect(e.from).toBe("Alex Chen, Psycho Bunny");
   });
 
   it("says less when the picks follow the look, keeps the second note to a check-in, and takes a set subject", () => {
     const style = writeFollowUp(DEFAULT_FOLLOW_UP, "Psycho Bunny", { ...ANGUS, basis: "style", style: "Classic Pique Polo" }, PICKS.slice(0, 1));
-    expect(style.subject).toBe("How's the Classic Pique Polo?");
-    expect(style.paragraphs[1]).toBe("I think this one would go well with it. It's in your size.");
+    expect(style.subject).toBe("From the Psycho Bunny merchandising team");
+    expect(style.paragraphs[1]).toBe("Our view on the merchandising team is that this one goes well with it. It's in your size.");
+    const shorts = writeFollowUp(DEFAULT_FOLLOW_UP, "Psycho Bunny", { ...ANGUS, style: 'Garry Jacquard Sweatshorts 8"' }, PICKS);
+    expect(shorts.paragraphs[0]).toBe("Thanks for picking up the shorts 34 days ago. How are they wearing?");
     const mine = writeFollowUp({ ...DEFAULT_FOLLOW_UP, aboutMe: "Mine's the burgundy one" }, "Psycho Bunny", ANGUS, PICKS);
-    expect(mine.paragraphs[0]).toBe("Thanks for picking up the Angus 34 days ago. How's it wearing? Mine's the burgundy one.");
-    const second = writeFollowUp({ ...DEFAULT_FOLLOW_UP, joke: false }, "Psycho Bunny", { ...ANGUS, days: 60, message: 2 }, PICKS);
-    expect(second.subject).toBe("Checking in on the Angus");
-    expect(second.paragraphs).toEqual(["It's been 60 days since you picked up the Angus. Still going strong?", "People who bought the Angus tend to come back for these two. Both are still in your size."]);
+    expect(mine.paragraphs[0]).toBe("Thanks for picking up the tee 34 days ago. How's it wearing? Mine's the burgundy one.");
+    const second = writeFollowUp({ ...DEFAULT_FOLLOW_UP, joke: true }, "Psycho Bunny", { ...ANGUS, days: 60, message: 2 }, PICKS);
+    expect(second.subject).toBe("Checking in, from the Psycho Bunny merchandising team");
+    expect(second.paragraphs.slice(0, 2)).toEqual([
+      "It's been 60 days since you picked up the tee. Still going strong?",
+      "Our view on the merchandising team is that people who buy the tee come back for these two. Both are still in your size.",
+    ]);
     expect(second.ps).toBeNull();
-    expect(writeFollowUp({ ...DEFAULT_FOLLOW_UP, subject: "For your {short}" }, "Psycho Bunny", ANGUS, PICKS).subject).toBe("For your Angus");
+    expect(writeFollowUp({ ...DEFAULT_FOLLOW_UP, subject: "For your {item}" }, "Psycho Bunny", ANGUS, PICKS).subject).toBe("For your tee");
   });
 
   it("puts held-back customers in the file without a note, and links each pick", () => {

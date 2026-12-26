@@ -1,11 +1,15 @@
 import { TabInputs } from "@/components/TabInputs";
 import { requireSession } from "@/lib/auth";
+import { productUrl, storeUrl } from "@/lib/brands";
+import { ProductLink } from "@/components/ProductLink";
 import Link from "next/link";
 import { coverStatus, fmt1, fmtDelta, fmtInt, fmtMoney, fmtMoneyShort, fmtPct } from "@/lib/format";
 import { valueAdded, type ValueAdded } from "@/lib/hub/value";
 import { categoryTable, channelWeeks, topStyles } from "@/lib/trading/queries";
 import { Thumb } from "@/components/ProductArt";
 import { RegionSelect } from "@/components/RegionSelect";
+import { PeriodSelect } from "@/components/PeriodSelect";
+import { PERIODS, periodLabel, periodParams, resolvePeriod } from "@/lib/trading/period";
 import { loadRegions } from "@/lib/merch/load";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
@@ -13,16 +17,18 @@ export const metadata = { title: "Hub" };
 
 const CHANNEL_NAMES: Record<string, string> = { pos: "Stores", online: "Online", wholesale: "Wholesale" };
 
-export default async function HubPage({ searchParams }: { searchParams: Promise<{ region?: string }> }) {
+export default async function HubPage({ searchParams }: { searchParams: Promise<{ region?: string; period?: string; from?: string; to?: string }> }) {
   const session = await requireSession();
   const sp = await searchParams;
   const regions = await loadRegions(session.brandId);
   const region = regions.find((r) => r.code === sp.region) ?? null;
-  const [value, unordered, categories, styles] = await Promise.all([
+  const period = resolvePeriod(sp);
+  const [value, unordered, categories, styles, store] = await Promise.all([
     valueAdded(session.brandId),
     channelWeeks(session.brandId),
     categoryTable(session.brandId),
-    topStyles(session.brandId, 20, region),
+    topStyles(session.brandId, 20, region, period),
+    storeUrl(session.brandId),
   ]);
   const channels = ["pos", "online", "wholesale"].flatMap((c) => unordered.filter((u) => u.channel === c));
   const total = channels.reduce((a, c) => ({ sales: a.sales + c.sales, prevSales: a.prevSales + c.prevSales }), { sales: 0, prevSales: 0 });
@@ -121,14 +127,27 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
 
       <section className="section" id="best-sellers">
         <div className="section-head">
-          <h2 className="title">Best sellers{region ? `, ${region.name}` : ""}</h2>
+          <div className="head-title">
+            <h2 className="title">Best sellers{region ? `, ${region.name}` : ""}</h2>
+            <span className="label">{periodLabel(period)}</span>
+          </div>
           <div className="head-controls">
             <span className="label">
               <span className="dot good" />4+ wks cover <span className="dot warn" style={{ marginLeft: 12 }} />2 to 4{" "}
               <span className="dot bad" style={{ marginLeft: 12 }} />
               under 2
             </span>
-            <RegionSelect regions={regions} value={region?.code ?? null} anchor="best-sellers" />
+            <PeriodSelect
+              key={`${period.code}-${period.from}-${period.to}`}
+              periods={PERIODS}
+              value={period.code}
+              from={period.from}
+              to={period.to}
+              max={new Date().toISOString().slice(0, 10)}
+              anchor="best-sellers"
+              keep={region ? { region: region.code } : {}}
+            />
+            <RegionSelect regions={regions} value={region?.code ?? null} anchor="best-sellers" keep={periodParams(period)} />
           </div>
         </div>
         <div className="panel table-wrap">
@@ -138,7 +157,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
                 <th className="right" style={{ width: 36 }}>#</th>
                 <th>Style and colour</th>
                 <th>Category</th>
-                <th className="right">Units last week</th>
+                <th className="right">Units</th>
                 <th className="right">Sales</th>
                 <th className="right">{region ? "Stock there" : "Stock"}</th>
                 <th className="right">Weeks of cover</th>
@@ -149,10 +168,10 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
                 <tr key={s.label}>
                   <td className="right muted mono">{i + 1}</td>
                   <td>
-                    <div className="with-thumb">
+                    <ProductLink url={productUrl(store, s.handle)} title={s.label} className="with-thumb">
                       <Thumb title={s.title} color={s.color} category={s.category} imageUrl={s.imageUrl} />
                       <span>{s.label}</span>
-                    </div>
+                    </ProductLink>
                   </td>
                   <td className="muted">{s.category}</td>
                   <td className="right">{fmtInt(s.units)}</td>
@@ -167,7 +186,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
               {styles.length === 0 && (
                 <tr>
                   <td colSpan={7} className="empty">
-                    No sales{region ? ` in ${region.name}` : ""} in the last four weeks.
+                    No sales{region ? ` in ${region.name}` : ""} from {periodLabel(period)}.
                   </td>
                 </tr>
               )}
