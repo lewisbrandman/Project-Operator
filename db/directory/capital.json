@@ -1324,6 +1324,65 @@
   "id": "cap-altamont-capital-partners"
  },
  {
+  "name": "Authentic Brands Group",
+  "kind": "equity",
+  "website": "https://corporate.authentic.com/",
+  "regions": [
+   "US"
+  ],
+  "for": [],
+  "makes": [],
+  "size": "Owners of large, well-known apparel brands",
+  "terms": "Buys brands outright; took Guess? private with its co-founders and bought Lee and Dockers in 2026 (trade press)",
+  "contact": "corporate@authentic.com",
+  "source": "https://corporate.authentic.com/contact-authentic",
+  "verified": true,
+  "checked_on": "2026-12-26",
+  "domain": "authentic.com",
+  "logo": null,
+  "email": "corporate@authentic.com",
+  "phone": null,
+  "contact_page": "corporate@authentic.com",
+  "who_it_suits": "An owner of a large, well-known apparel brand who wants to sell it to the biggest brand-management company; too large for most brands in the range.",
+  "serves": null,
+  "terms_long": null,
+  "deals": [
+   {
+    "counterparty": "Guess?",
+    "amount": null,
+    "date": "2026-01-23",
+    "structure": "Take-private with the co-founders, majority takeover completed",
+    "source": "https://fashionunited.com/news/business/guess-goes-private-as-authentic-finalises-majority-takeover/2026012370205"
+   },
+   {
+    "counterparty": "Lee (bought from Kontoor Brands)",
+    "amount": null,
+    "date": "2026-11-03",
+    "structure": "Acquisition completed",
+    "source": "https://fashionunited.com/news/business/authentic-completes-scquisition-of-lee-and-unveils-global-licensing-partners/2026110375536"
+   },
+   {
+    "counterparty": "Dockers (bought from Levi Strauss)",
+    "amount": null,
+    "date": "2026-03-09",
+    "structure": "Brand sale completed",
+    "source": "https://fashionunited.com/news/business/levi-strauss-completes-sale-of-dockers-brand-to-authentic/2026030971023"
+   },
+   {
+    "counterparty": "O'Neill",
+    "amount": null,
+    "date": "2026-11-23",
+    "structure": "Acquisition of intellectual property",
+    "source": "https://fashionunited.com/news/business/authentic-brands-group-acquires-oneill-intellectual-property/2026112375900"
+   }
+  ],
+  "hq": "New York, US",
+  "note": "corporate@authentic.com is for partnerships and general info; comms@authentic.com is for media. Logo shown is a white version. Footer links an offices page at https://corporate.authentic.com/offices (not opened).",
+  "curated": true,
+  "check_status": "live_match",
+  "id": "cap-authentic-brands-group"
+ },
+ {
   "name": "BDC Capital Growth Equity",
   "kind": "equity",
   "website": "https://www.bdc.ca/en/bdc-capital/growth-equity",
@@ -1352,6 +1411,51 @@
   "curated": true,
   "check_status": "live_match",
   "id": "cap-bdc-capital-growth-equity-partners"
+ },
+ {
+  "name": "Bluestar Alliance",
+  "kind": "equity",
+  "website": "https://bluestaralliance.com/",
+  "regions": [
+   "US"
+  ],
+  "for": [],
+  "makes": [],
+  "size": "Owners of fashion and lifestyle brands",
+  "terms": "Buys brand names; bought Dickies from VF for US$600 million in 2025 (trade press)",
+  "contact": "https://www.bluestaralliance.com/#contact",
+  "source": "https://bluestaralliance.com/brands",
+  "verified": true,
+  "checked_on": "2026-12-26",
+  "domain": "bluestaralliance.com",
+  "logo": "https://bluestaralliance.com/assets/logo.png",
+  "email": null,
+  "phone": "(212) 290-1370",
+  "contact_page": "https://www.bluestaralliance.com/#contact",
+  "who_it_suits": "An owner who wants to sell a streetwear, workwear or lifestyle brand name to a brand-management company.",
+  "serves": "Owns and manages fashion and lifestyle brands worldwide; no acquisition criteria stated.",
+  "terms_long": "Headline (Portuguese edition): \"VF Corp. vende Dickies à Bluestar Alliance por US$ 600 milhões\"",
+  "deals": [
+   {
+    "counterparty": "Dickies (bought from VF Corporation)",
+    "amount": "US$600 million",
+    "date": "2025-11",
+    "structure": "Acquisition, completed",
+    "source": "https://www.textileworld.com/textile-world/knitting-apparel/2025/11/bluestar-alliance-completes-acquisition-of-iconic-workwear-and-lifestyle-brand-dickies-from-vf-corporation/"
+   },
+   {
+    "counterparty": "Palm Angels",
+    "amount": null,
+    "date": "2025-02-11",
+    "structure": "Acquisition",
+    "source": "https://fashionunited.com/news/business/bluestar-alliance-acquires-streetwear-brand-palm-angels/2025021164448"
+   }
+  ],
+  "hq": "New York, US",
+  "note": "Licensing, Marketing and Investment email contacts are listed but obfuscated on the page. Page states 600+ licensees, 500+ branded stores and over $14 billion global retail sales. Contact section is an anchor on the home page.",
+  "curated": true,
+  "check_status": "live_match",
+  "id": "cap-bluestar-alliance"
  },
  {
   "name": "Champlain Financial",
@@ -1543,6 +1647,96 @@
   "id": "cap-fonds-de-solidarit-ftq"
  },
  {
+  "name": "General Atlantic",
+  "kind": "equity",
+  "website": "https://www.generalatlantic.com/",
+  "regions": [
+   "US"
+  ],
+  "for": [],
+  "makes": [],
+  "size": "Larger growth companies worldwide",
+  "terms": "Large minority growth investments; co-led Vuori's $825 million round in 2024 (its own news release)",
+  "contact": "https://www.generalatlantic.com/contact/",
+  "source": "https://www.generalatlantic.com/media-article/vuori-announces-825-million-investment-led-by-general-atlantic-and-stripes/",
+  "verified": true,
+  "checked_on": "2026-12-26",
+  "domain": "generalatlantic.com",
+  "logo": "https://www.generalatlantic.com/wp-content/uploads/2024/07/general-atlantic-logo.svg",
+  "email": null,
+  "phone": null,
+  "contact_page": "https://www.generalatlantic.com/contact/",
+  "who_it_suits": "A brand at or above the top of the range that wants a very large minority growth investment; headline cheques are in the hundreds of millions.",
+  "serves": "Growth companies globally; page content concerns consumer technology and subscription businesses. No size criteria stated.",
+  "terms_long": "Headlines: \"Vuori Announces $825 Million Investment Led by General Atlantic and Stripes\"; \"Authentic Brands Group Announces $500M Primary Follow-on Investment From General Atlantic\"",
+  "deals": [
+   {
+    "counterparty": "Vuori",
+    "amount": "$825 million (round led with Stripes)",
+    "date": "2024-11-08",
+    "structure": "Equity investment round",
+    "source": "https://www.generalatlantic.com/media-article/vuori-announces-825-million-investment-led-by-general-atlantic-and-stripes/"
+   },
+   {
+    "counterparty": "Authentic Brands Group",
+    "amount": "$500M",
+    "date": null,
+    "structure": "Primary follow-on equity investment; date not in title",
+    "source": "https://www.generalatlantic.com/media-article/authentic-brands-group-announces-500m-primary-follow-on-investment-from-general-atlantic/"
+   }
+  ],
+  "hq": "New York, US",
+  "note": "The content returned for this address was an insight article on consumer subscription models, not a sector overview; consider linking the home page instead.",
+  "curated": true,
+  "check_status": "live_match",
+  "id": "cap-general-atlantic"
+ },
+ {
+  "name": "L Catterton",
+  "kind": "equity",
+  "website": "https://www.lcatterton.com/",
+  "regions": [
+   "US"
+  ],
+  "for": [],
+  "makes": [],
+  "size": "Mid-size and fast-growing consumer companies",
+  "terms": "Majority or large minority stakes; bought a majority of A.P.C. in 2023 and Kapital in 2025 (trade press); cheque sizes not published",
+  "contact": "https://www.lcatterton.com/contact.html",
+  "source": "https://www.lcatterton.com/",
+  "verified": true,
+  "checked_on": "2026-12-26",
+  "domain": "lcatterton.com",
+  "logo": "https://www.lcatterton.com/images/logo-lcatterton.svg",
+  "email": null,
+  "phone": "+1 203-629-4901",
+  "contact_page": "https://www.lcatterton.com/contact.html",
+  "who_it_suits": "An established fashion or consumer brand whose owner will sell a majority or large minority stake to a consumer specialist with luxury-group backing.",
+  "serves": "Middle market companies and emerging high-growth enterprises across all segments of the consumer industry.",
+  "terms_long": "About $40 billion in assets under management; no cheque sizes stated.",
+  "deals": [
+   {
+    "counterparty": "A.P.C.",
+    "amount": null,
+    "date": "2023-03-02",
+    "structure": "Majority stake",
+    "source": "https://fashionunited.com/news/business/l-catterton-acquires-majority-stake-in-a-p-c/2023030252575"
+   },
+   {
+    "counterparty": "KAPITAL (Japanese apparel brand)",
+    "amount": null,
+    "date": "2025-01-06",
+    "structure": "Majority stake",
+    "source": "https://fashionunited.com/news/business/lvmh-backed-l-catterton-snaps-up-majority-stake-in-japans-kapital/2025010663763"
+   }
+  ],
+  "hq": "Greenwich, US",
+  "note": "Emails are obfuscated on the page. Other offices shown: Paris, Singapore, New York (610 5th Avenue, Suite 501, tel 212-600-2139). Page read from a stored copy dated 2026-12-25.",
+  "curated": true,
+  "check_status": "live_match",
+  "id": "cap-l-catterton"
+ },
+ {
   "name": "La Caisse (CDPQ)",
   "kind": "equity",
   "website": "https://www.lacaisse.com/en/investments/quebec-investments",
@@ -1634,6 +1828,36 @@
   "id": "cap-marquee-brands"
  },
  {
+  "name": "Norwest",
+  "kind": "equity",
+  "website": "https://www.norwest.com/growth/",
+  "regions": [
+   "US"
+  ],
+  "for": [],
+  "makes": [],
+  "size": "Established, profitable, fast-growing companies",
+  "terms": "Equity cheques of $20 million to $300 million, from minority to majority stakes",
+  "contact": "https://www.norwest.com/contact/",
+  "source": "https://www.norwest.com/growth/",
+  "verified": true,
+  "checked_on": "2026-12-26",
+  "domain": "norwest.com",
+  "logo": "https://www.norwest.com/wp-content/uploads/2026/06/norwest_home.svg",
+  "email": null,
+  "phone": null,
+  "contact_page": "https://www.norwest.com/contact/",
+  "who_it_suits": "A profitable, growing brand that wants a minority growth equity investor; it backed Vuori early.",
+  "serves": "Established profitable fast-growing companies in technology, information, business and financial services, growth products and services (consumer), healthcare; any location.",
+  "terms_long": "Equity cheques of $20M to $300M; minority investments, recapitalizations, buyouts, spin-offs and special situations.",
+  "deals": [],
+  "hq": "US",
+  "note": "Page read from a stored copy dated 2026-12-25.",
+  "curated": true,
+  "check_status": "live_match",
+  "id": "cap-norwest"
+ },
+ {
   "name": "Novacap",
   "kind": "equity",
   "website": "https://novacapcorp.com/",
@@ -1663,6 +1887,216 @@
   "curated": true,
   "check_status": "live_match",
   "id": "cap-novacap"
+ },
+ {
+  "name": "Silas Capital",
+  "kind": "equity",
+  "website": "https://silascapital.com/",
+  "regions": [
+   "US"
+  ],
+  "for": [],
+  "makes": [],
+  "size": "Early and growth-stage consumer brands",
+  "terms": "Growth equity and venture capital; led Dôen's funding round in 2025 (trade press); cheque sizes not published",
+  "contact": "info@silascapital.com",
+  "source": "https://silascapital.com/",
+  "verified": true,
+  "checked_on": "2026-12-26",
+  "domain": "silascapital.com",
+  "logo": null,
+  "email": "info@silascapital.com",
+  "phone": null,
+  "contact_page": null,
+  "who_it_suits": "An earlier-stage or smaller fashion brand that wants a growth equity or venture investor focused on consumer brands.",
+  "serves": "Consumer brands at early and growth stage. No size or region criteria stated.",
+  "terms_long": "Headline: \"Silas Capital closes Fund II at $150M hard cap\"",
+  "deals": [
+   {
+    "counterparty": "Dôen (women's apparel)",
+    "amount": null,
+    "date": "2025-06-18",
+    "structure": "Series A / growth equity round led by Silas Capital",
+    "source": "https://fashionunited.com/news/business/doen-secures-series-a-funding-led-by-silas-capital/2025061866661"
+   }
+  ],
+  "hq": "New York, US",
+  "note": "Portfolio names shown are mainly beauty brands (ILIA Beauty, YISE Beauty, ROZ). Contact is by a mailto link only. Page read from a stored copy dated 2026-12-26.",
+  "curated": true,
+  "check_status": "live_match",
+  "id": "cap-silas-capital"
+ },
+ {
+  "name": "Stride Consumer Partners",
+  "kind": "equity",
+  "website": "https://www.strideconsumer.com/",
+  "regions": [
+   "US"
+  ],
+  "for": [],
+  "makes": [],
+  "size": "Founder-led consumer brands",
+  "terms": "Minority or control growth equity; its site says the firm raised $550 million; cheque sizes not published",
+  "contact": "https://www.strideconsumer.com/contact/",
+  "source": "https://www.strideconsumer.com/",
+  "verified": true,
+  "checked_on": "2026-12-26",
+  "domain": "strideconsumer.com",
+  "logo": null,
+  "email": null,
+  "phone": "(781) 208-7375",
+  "contact_page": "https://www.strideconsumer.com/contact/",
+  "who_it_suits": "A growing consumer brand, including apparel, that wants a minority or control growth investment from a consumer-only fund.",
+  "serves": "Founder-led consumer brands; no size or region criteria stated.",
+  "terms_long": "News headline on the page says the firm raised $550 million; no cheque sizes stated.",
+  "deals": [
+   {
+    "counterparty": "Truewerk (performance workwear)",
+    "amount": null,
+    "date": null,
+    "structure": "Series B investment per a trade headline; date not in title (believed 2022, confirm)",
+    "source": "https://prnewswire.com/news-releases/performance-workwear-brand-truewerk-secures-investment-with-stride-consumer-partners-301517967.html"
+   }
+  ],
+  "hq": "US",
+  "note": "Email is obfuscated on the page. The only logo address seen is the footer version.",
+  "curated": true,
+  "check_status": "live_match",
+  "id": "cap-stride-consumer-partners"
+ },
+ {
+  "name": "Stripes",
+  "kind": "equity",
+  "website": "https://www.stripes.co/our-approach",
+  "regions": [
+   "US"
+  ],
+  "for": [],
+  "makes": [],
+  "size": "Fast-growing consumer brands; its site names On and Khaite",
+  "terms": "Growth equity, often a minority stake; co-led Vuori's $825 million round in 2024 (press release)",
+  "contact": "https://www.stripes.co/contact",
+  "source": "https://www.stripes.co/our-approach",
+  "verified": true,
+  "checked_on": "2026-12-26",
+  "domain": "stripes.co",
+  "logo": null,
+  "email": null,
+  "phone": null,
+  "contact_page": "https://www.stripes.co/contact",
+  "who_it_suits": "A fast-growing, founder-led fashion or consumer brand that wants a growth equity investor, often for a minority stake.",
+  "serves": "Consumer brands (On, Levain, Khaite, Erewhon named), enterprise software and hardware; global. No size criteria stated.",
+  "terms_long": null,
+  "deals": [
+   {
+    "counterparty": "Vuori",
+    "amount": "$825 million (round led with General Atlantic)",
+    "date": "2024-11-08",
+    "structure": "Equity investment round",
+    "source": "https://www.businesswire.com/news/home/20241108508233/en/Vuori-Announces-825-Million-Investment-Led-by-General-Atlantic-and-Stripes"
+   },
+   {
+    "counterparty": "Khaite",
+    "amount": null,
+    "date": "2023-03-13",
+    "structure": "Growth equity investment",
+    "source": "https://fashionunited.com/news/business/khaite-snaps-up-new-investment-partner-to-support-next-growth-chapter/2023031352769"
+   }
+  ],
+  "hq": "New York, US",
+  "note": null,
+  "curated": true,
+  "check_status": "live_match",
+  "id": "cap-stripes"
+ },
+ {
+  "name": "TSG Consumer Partners",
+  "kind": "equity",
+  "website": "https://www.tsgconsumer.com/how-we-partner",
+  "regions": [
+   "US"
+  ],
+  "for": [],
+  "makes": [],
+  "size": "High-growth consumer brands",
+  "terms": "Minority or majority equity from a firm that invests only in consumer brands; cheque sizes not published",
+  "contact": "https://www.tsgconsumer.com/contact/",
+  "source": "https://www.tsgconsumer.com/how-we-partner",
+  "verified": true,
+  "checked_on": "2026-12-26",
+  "domain": "tsgconsumer.com",
+  "logo": "https://www.tsgconsumer.com/wp-content/uploads/2026/08/logo.svg",
+  "email": null,
+  "phone": null,
+  "contact_page": "https://www.tsgconsumer.com/contact/",
+  "who_it_suits": "A consumer brand with strong growth whose owner wants a minority or majority equity partner that invests only in consumer companies.",
+  "serves": "High-growth, differentiated consumer brands; consumer sector only. No size criteria stated.",
+  "terms_long": "Headline: \"TSG Consumer Partners Closes Ninth Fund with $6 Billion in Capital Commitments\"",
+  "deals": [],
+  "hq": "San Francisco Bay Area, US",
+  "note": "The page at this address is titled 'About'.",
+  "curated": true,
+  "check_status": "live_match",
+  "id": "cap-tsg-consumer-partners"
+ },
+ {
+  "name": "WHP Global",
+  "kind": "equity",
+  "website": "https://www.whp-global.com/",
+  "regions": [
+   "US"
+  ],
+  "for": [],
+  "makes": [],
+  "size": "Owners of well-known consumer brands",
+  "terms": "Buys brand names or forms joint ventures; completed the Vera Wang purchase in 2025 (trade press); prices not published",
+  "contact": "https://www.whp-global.com/pages/contact",
+  "source": "https://www.whp-global.com/",
+  "verified": true,
+  "checked_on": "2026-12-26",
+  "domain": "whp-global.com",
+  "logo": null,
+  "email": null,
+  "phone": null,
+  "contact_page": "https://www.whp-global.com/pages/contact",
+  "who_it_suits": "An owner of a well-known fashion brand who wants to sell the brand name, or form a joint venture, with a brand-management company.",
+  "serves": "Acquires and manages consumer brands; no acquisition criteria stated.",
+  "terms_long": null,
+  "deals": [
+   {
+    "counterparty": "Vera Wang",
+    "amount": null,
+    "date": "2025-01-17",
+    "structure": "Acquisition of the brand, completed",
+    "source": "https://fashionunited.com/news/business/whp-completes-the-acquisition-of-vera-wang-fashion-brand/2025011763980"
+   },
+   {
+    "counterparty": "rag & bone (with Guess?, Inc.)",
+    "amount": null,
+    "date": null,
+    "structure": "Joint acquisition; date not in title",
+    "source": "https://whp-global.com/news/whp-global-and-guess-inc-to-acquire-rag-bone"
+   },
+   {
+    "counterparty": "Marc Jacobs (with G-III Apparel Group, bought from LVMH)",
+    "amount": null,
+    "date": null,
+    "structure": "Joint acquisition, completed; date not in title",
+    "source": "https://www.whp-global.com/blogs/brand-news/whp-global-and-g-iii-apparel-group-complete-acquisition-of-marc-jacobs"
+   },
+   {
+    "counterparty": "Lands' End",
+    "amount": null,
+    "date": null,
+    "structure": "Joint venture; date not in title",
+    "source": "https://whp-global.com/news/whp-global-and-lands-end-to-form-joint-venture"
+   }
+  ],
+  "hq": "New York, US",
+  "note": "A white footer logo is also shown: https://www.whp-global.com/cdn/shop/files/whp_logo_white.svg?v=1770165199&width=3840. The page's meta description gives an older figure of $8+ billion retail sales.",
+  "curated": true,
+  "check_status": "live_match",
+  "id": "cap-whp-global"
  },
  {
   "name": "Walter Capital Partners",
@@ -2953,7 +3387,7 @@
   "verified": true,
   "checked_on": "2026-12-26",
   "domain": "mountainridgecap.com",
-  "logo": "https://mountainridgecap.com/wp-content/uploads/2022/09/MRC-Horizontal-Logo-Color-Light-transparent-Bg-2022-09-29.png",
+  "logo": null,
   "email": null,
   "phone": null,
   "contact_page": "https://mountainridgecap.com/contact/",
@@ -4758,351 +5192,6 @@
   "id": "cap-bank-of-america-global-commercial-banking"
  },
  {
-  "name": "Authentic Brands Group",
-  "kind": "equity",
-  "website": "https://corporate.authentic.com/contact-authentic",
-  "regions": [
-   "US"
-  ],
-  "for": [],
-  "makes": [],
-  "size": "Not published",
-  "terms": "Not published",
-  "contact": "https://corporate.authentic.com/contact-authentic",
-  "source": "https://corporate.authentic.com/contact-authentic",
-  "verified": false,
-  "checked_on": null,
-  "domain": "authentic.com",
-  "logo": null,
-  "email": null,
-  "phone": null,
-  "contact_page": "https://corporate.authentic.com/contact-authentic",
-  "who_it_suits": "An owner of a large, well-known apparel brand who wants to sell it to the biggest brand-management company; too large for most brands in the range.",
-  "serves": null,
-  "terms_long": null,
-  "deals": [
-   {
-    "counterparty": "Guess?",
-    "amount": null,
-    "date": "2026-01-23",
-    "structure": "Take-private with the co-founders, majority takeover completed",
-    "source": "https://fashionunited.com/news/business/guess-goes-private-as-authentic-finalises-majority-takeover/2026012370205"
-   },
-   {
-    "counterparty": "Lee (bought from Kontoor Brands)",
-    "amount": null,
-    "date": "2026-11-03",
-    "structure": "Acquisition completed",
-    "source": "https://fashionunited.com/news/business/authentic-completes-scquisition-of-lee-and-unveils-global-licensing-partners/2026110375536"
-   },
-   {
-    "counterparty": "Dockers (bought from Levi Strauss)",
-    "amount": null,
-    "date": "2026-03-09",
-    "structure": "Brand sale completed",
-    "source": "https://fashionunited.com/news/business/levi-strauss-completes-sale-of-dockers-brand-to-authentic/2026030971023"
-   },
-   {
-    "counterparty": "O'Neill",
-    "amount": null,
-    "date": "2026-11-23",
-    "structure": "Acquisition of intellectual property",
-    "source": "https://fashionunited.com/news/business/authentic-brands-group-acquires-oneill-intellectual-property/2026112375900"
-   }
-  ],
-  "hq": "New York, US",
-  "note": null,
-  "curated": false,
-  "check_status": "not_checked",
-  "id": "cap-authentic-brands-group"
- },
- {
-  "name": "Bluestar Alliance",
-  "kind": "equity",
-  "website": "https://bluestaralliance.com/brands",
-  "regions": [
-   "US"
-  ],
-  "for": [],
-  "makes": [],
-  "size": "Not published",
-  "terms": "Headline (Portuguese edition): \"VF Corp. vende Dickies à Bluestar Alliance por US$ 600 milhões\"",
-  "contact": null,
-  "source": "https://bluestaralliance.com/brands",
-  "verified": false,
-  "checked_on": null,
-  "domain": "bluestaralliance.com",
-  "logo": null,
-  "email": null,
-  "phone": null,
-  "contact_page": null,
-  "who_it_suits": "An owner who wants to sell a streetwear, workwear or lifestyle brand name to a brand-management company.",
-  "serves": null,
-  "terms_long": "Headline (Portuguese edition): \"VF Corp. vende Dickies à Bluestar Alliance por US$ 600 milhões\"",
-  "deals": [
-   {
-    "counterparty": "Dickies (bought from VF Corporation)",
-    "amount": "US$600 million",
-    "date": "2025-11",
-    "structure": "Acquisition, completed",
-    "source": "https://www.textileworld.com/textile-world/knitting-apparel/2025/11/bluestar-alliance-completes-acquisition-of-iconic-workwear-and-lifestyle-brand-dickies-from-vf-corporation/"
-   },
-   {
-    "counterparty": "Palm Angels",
-    "amount": null,
-    "date": "2025-02-11",
-    "structure": "Acquisition",
-    "source": "https://fashionunited.com/news/business/bluestar-alliance-acquires-streetwear-brand-palm-angels/2025021164448"
-   }
-  ],
-  "hq": "New York, US",
-  "note": null,
-  "curated": false,
-  "check_status": "not_checked",
-  "id": "cap-bluestar-alliance"
- },
- {
-  "name": "General Atlantic",
-  "kind": "equity",
-  "website": "https://generalatlantic.com/sector/consumer",
-  "regions": [
-   "US"
-  ],
-  "for": [],
-  "makes": [],
-  "size": "Not published",
-  "terms": "Headlines: \"Vuori Announces $825 Million Investment Led by General Atlantic and Stripes\"",
-  "contact": null,
-  "source": "https://generalatlantic.com/sector/consumer",
-  "verified": false,
-  "checked_on": null,
-  "domain": "generalatlantic.com",
-  "logo": null,
-  "email": null,
-  "phone": null,
-  "contact_page": null,
-  "who_it_suits": "A brand at or above the top of the range that wants a very large minority growth investment; headline cheques are in the hundreds of millions.",
-  "serves": null,
-  "terms_long": "Headlines: \"Vuori Announces $825 Million Investment Led by General Atlantic and Stripes\"; \"Authentic Brands Group Announces $500M Primary Follow-on Investment From General Atlantic\"",
-  "deals": [
-   {
-    "counterparty": "Vuori",
-    "amount": "$825 million (round led with Stripes)",
-    "date": "2024-11-08",
-    "structure": "Equity investment round",
-    "source": "https://www.generalatlantic.com/media-article/vuori-announces-825-million-investment-led-by-general-atlantic-and-stripes/"
-   },
-   {
-    "counterparty": "Authentic Brands Group",
-    "amount": "$500M",
-    "date": null,
-    "structure": "Primary follow-on equity investment; date not in title",
-    "source": "https://www.generalatlantic.com/media-article/authentic-brands-group-announces-500m-primary-follow-on-investment-from-general-atlantic/"
-   }
-  ],
-  "hq": "New York, US",
-  "note": null,
-  "curated": false,
-  "check_status": "not_checked",
-  "id": "cap-general-atlantic"
- },
- {
-  "name": "L Catterton",
-  "kind": "equity",
-  "website": "https://www.lcatterton.com/",
-  "regions": [
-   "US"
-  ],
-  "for": [],
-  "makes": [],
-  "size": "Not published",
-  "terms": "Not published",
-  "contact": null,
-  "source": "https://www.lcatterton.com/",
-  "verified": false,
-  "checked_on": null,
-  "domain": "lcatterton.com",
-  "logo": null,
-  "email": null,
-  "phone": null,
-  "contact_page": null,
-  "who_it_suits": "An established fashion or consumer brand whose owner will sell a majority or large minority stake to a consumer specialist with luxury-group backing.",
-  "serves": null,
-  "terms_long": null,
-  "deals": [
-   {
-    "counterparty": "A.P.C.",
-    "amount": null,
-    "date": "2023-03-02",
-    "structure": "Majority stake",
-    "source": "https://fashionunited.com/news/business/l-catterton-acquires-majority-stake-in-a-p-c/2023030252575"
-   },
-   {
-    "counterparty": "KAPITAL (Japanese apparel brand)",
-    "amount": null,
-    "date": "2025-01-06",
-    "structure": "Majority stake",
-    "source": "https://fashionunited.com/news/business/lvmh-backed-l-catterton-snaps-up-majority-stake-in-japans-kapital/2025010663763"
-   }
-  ],
-  "hq": "Greenwich, US",
-  "note": null,
-  "curated": false,
-  "check_status": "not_checked",
-  "id": "cap-l-catterton"
- },
- {
-  "name": "Norwest",
-  "kind": "equity",
-  "website": "https://www.norwest.com/growth/",
-  "regions": [
-   "US"
-  ],
-  "for": [],
-  "makes": [],
-  "size": "Not published",
-  "terms": "Headline: \"Introducing Norwest 18: $4 Billion for Every Stage of Your Journey\"",
-  "contact": null,
-  "source": "https://www.norwest.com/growth/",
-  "verified": false,
-  "checked_on": null,
-  "domain": "norwest.com",
-  "logo": null,
-  "email": null,
-  "phone": null,
-  "contact_page": null,
-  "who_it_suits": "A profitable, growing brand that wants a minority growth equity investor; it backed Vuori early.",
-  "serves": null,
-  "terms_long": "Headline: \"Introducing Norwest 18: $4 Billion for Every Stage of Your Journey\"",
-  "deals": [],
-  "hq": "US",
-  "note": null,
-  "curated": false,
-  "check_status": "not_checked",
-  "id": "cap-norwest"
- },
- {
-  "name": "Silas Capital",
-  "kind": "equity",
-  "website": "https://silascapital.com/",
-  "regions": [
-   "US"
-  ],
-  "for": [],
-  "makes": [],
-  "size": "Not published",
-  "terms": "Headline: \"Silas Capital closes Fund II at $150M hard cap\"",
-  "contact": null,
-  "source": "https://silascapital.com/",
-  "verified": false,
-  "checked_on": null,
-  "domain": "silascapital.com",
-  "logo": null,
-  "email": null,
-  "phone": null,
-  "contact_page": null,
-  "who_it_suits": "An earlier-stage or smaller fashion brand that wants a growth equity or venture investor focused on consumer brands.",
-  "serves": null,
-  "terms_long": "Headline: \"Silas Capital closes Fund II at $150M hard cap\"",
-  "deals": [
-   {
-    "counterparty": "Dôen (women's apparel)",
-    "amount": null,
-    "date": "2025-06-18",
-    "structure": "Series A / growth equity round led by Silas Capital",
-    "source": "https://fashionunited.com/news/business/doen-secures-series-a-funding-led-by-silas-capital/2025061866661"
-   }
-  ],
-  "hq": "New York, US",
-  "note": null,
-  "curated": false,
-  "check_status": "not_checked",
-  "id": "cap-silas-capital"
- },
- {
-  "name": "Stride Consumer Partners",
-  "kind": "equity",
-  "website": "https://www.strideconsumer.com/",
-  "regions": [
-   "US"
-  ],
-  "for": [],
-  "makes": [],
-  "size": "Not published",
-  "terms": "Headline: \"Stride Consumer Partners Closes Oversubscribed Fund II at $550 Million\"",
-  "contact": null,
-  "source": "https://www.strideconsumer.com/",
-  "verified": false,
-  "checked_on": null,
-  "domain": "strideconsumer.com",
-  "logo": null,
-  "email": null,
-  "phone": null,
-  "contact_page": null,
-  "who_it_suits": "A growing consumer brand, including apparel, that wants a minority or control growth investment from a consumer-only fund.",
-  "serves": null,
-  "terms_long": "Headline: \"Stride Consumer Partners Closes Oversubscribed Fund II at $550 Million\"",
-  "deals": [
-   {
-    "counterparty": "Truewerk (performance workwear)",
-    "amount": null,
-    "date": null,
-    "structure": "Series B investment per a trade headline; date not in title (believed 2022, confirm)",
-    "source": "https://prnewswire.com/news-releases/performance-workwear-brand-truewerk-secures-investment-with-stride-consumer-partners-301517967.html"
-   }
-  ],
-  "hq": "US",
-  "note": null,
-  "curated": false,
-  "check_status": "not_checked",
-  "id": "cap-stride-consumer-partners"
- },
- {
-  "name": "Stripes",
-  "kind": "equity",
-  "website": "https://www.stripes.co/our-approach",
-  "regions": [
-   "US"
-  ],
-  "for": [],
-  "makes": [],
-  "size": "Not published",
-  "terms": "Not published",
-  "contact": null,
-  "source": "https://www.stripes.co/our-approach",
-  "verified": false,
-  "checked_on": null,
-  "domain": "stripes.co",
-  "logo": null,
-  "email": null,
-  "phone": null,
-  "contact_page": null,
-  "who_it_suits": "A fast-growing, founder-led fashion or consumer brand that wants a growth equity investor, often for a minority stake.",
-  "serves": null,
-  "terms_long": null,
-  "deals": [
-   {
-    "counterparty": "Vuori",
-    "amount": "$825 million (round led with General Atlantic)",
-    "date": "2024-11-08",
-    "structure": "Equity investment round",
-    "source": "https://www.businesswire.com/news/home/20241108508233/en/Vuori-Announces-825-Million-Investment-Led-by-General-Atlantic-and-Stripes"
-   },
-   {
-    "counterparty": "Khaite",
-    "amount": null,
-    "date": "2023-03-13",
-    "structure": "Growth equity investment",
-    "source": "https://fashionunited.com/news/business/khaite-snaps-up-new-investment-partner-to-support-next-growth-chapter/2023031352769"
-   }
-  ],
-  "hq": "New York, US",
-  "note": null,
-  "curated": false,
-  "check_status": "not_checked",
-  "id": "cap-stripes"
- },
- {
   "name": "Summit Partners",
   "kind": "equity",
   "website": "https://www.summitpartners.com/sectors/growth-products-services#portfolio",
@@ -5111,56 +5200,26 @@
   ],
   "for": [],
   "makes": [],
-  "size": "Not published",
+  "size": "Category-leading growth companies in financial services and fintech, information services, business services ...",
   "terms": "Headlines: \"Summit Partners Raises $9.5 Billion for Twelfth U.S. Growth Equity Fund\"; \"Summit Partners raises $520 million credit fund\"",
   "contact": "https://www.summitpartners.com/contact",
   "source": "https://www.summitpartners.com/companies/aka-brands",
   "verified": false,
-  "checked_on": null,
+  "checked_on": "2026-12-26",
   "domain": "summitpartners.com",
   "logo": null,
   "email": null,
   "phone": null,
   "contact_page": "https://www.summitpartners.com/contact",
   "who_it_suits": "A profitable, growing consumer or online fashion business that wants a growth equity partner; it also runs a credit fund.",
-  "serves": null,
+  "serves": "Category-leading growth companies in financial services and fintech, information services, business services, industrial, defense and logistics; US and Europe. No size criteria stated.",
   "terms_long": "Headlines: \"Summit Partners Raises $9.5 Billion for Twelfth U.S. Growth Equity Fund\"; \"Summit Partners raises $520 million credit fund\"",
   "deals": [],
   "hq": "Boston, US",
-  "note": null,
+  "note": "The sector page read does not list consumer or fashion brands.",
   "curated": false,
-  "check_status": "not_checked",
+  "check_status": "live_mismatch",
   "id": "cap-summit-partners"
- },
- {
-  "name": "TSG Consumer Partners",
-  "kind": "equity",
-  "website": "https://www.tsgconsumer.com/how-we-partner",
-  "regions": [
-   "US"
-  ],
-  "for": [],
-  "makes": [],
-  "size": "Not published",
-  "terms": "Headline: \"TSG Consumer Partners Closes Ninth Fund with $6 Billion in Capital Commitments\"",
-  "contact": null,
-  "source": "https://www.tsgconsumer.com/how-we-partner",
-  "verified": false,
-  "checked_on": null,
-  "domain": "tsgconsumer.com",
-  "logo": null,
-  "email": null,
-  "phone": null,
-  "contact_page": null,
-  "who_it_suits": "A consumer brand with strong growth whose owner wants a minority or majority equity partner that invests only in consumer companies.",
-  "serves": null,
-  "terms_long": "Headline: \"TSG Consumer Partners Closes Ninth Fund with $6 Billion in Capital Commitments\"",
-  "deals": [],
-  "hq": "San Francisco Bay Area, US",
-  "note": null,
-  "curated": false,
-  "check_status": "not_checked",
-  "id": "cap-tsg-consumer-partners"
  },
  {
   "name": "VMG Partners",
@@ -5171,85 +5230,26 @@
   ],
   "for": [],
   "makes": [],
-  "size": "Not published",
-  "terms": "Not published",
+  "size": "Growth-stage branded consumer companies with $10M+ revenue: beauty and personal care, food and beverage ...",
+  "terms": "Target company revenue $10M+; investment size $10-$200M; majority and minority positions.",
   "contact": null,
   "source": "https://vmgpartners.com/our-approach",
   "verified": false,
-  "checked_on": null,
+  "checked_on": "2026-12-26",
   "domain": "vmgpartners.com",
   "logo": null,
   "email": null,
   "phone": null,
   "contact_page": null,
   "who_it_suits": "A founder-led branded consumer company that wants a growth equity partner; titles do not show apparel in its portfolio, so check fit.",
-  "serves": null,
-  "terms_long": null,
+  "serves": "Growth-stage branded consumer companies with $10M+ revenue: beauty and personal care, food and beverage, restaurants, pet, VMS, fitness and health services.",
+  "terms_long": "Target company revenue $10M+; investment size $10-$200M; majority and minority positions.",
   "deals": [],
   "hq": "San Francisco, US",
-  "note": null,
+  "note": "Its listed sectors do not include apparel or fashion.",
   "curated": false,
-  "check_status": "not_checked",
+  "check_status": "live_mismatch",
   "id": "cap-vmg-partners"
- },
- {
-  "name": "WHP Global",
-  "kind": "equity",
-  "website": "https://www.whp-global.com/",
-  "regions": [
-   "US"
-  ],
-  "for": [],
-  "makes": [],
-  "size": "Not published",
-  "terms": "Not published",
-  "contact": null,
-  "source": "https://www.whp-global.com/",
-  "verified": false,
-  "checked_on": null,
-  "domain": "whp-global.com",
-  "logo": null,
-  "email": null,
-  "phone": null,
-  "contact_page": null,
-  "who_it_suits": "An owner of a well-known fashion brand who wants to sell the brand name, or form a joint venture, with a brand-management company.",
-  "serves": null,
-  "terms_long": null,
-  "deals": [
-   {
-    "counterparty": "Vera Wang",
-    "amount": null,
-    "date": "2025-01-17",
-    "structure": "Acquisition of the brand, completed",
-    "source": "https://fashionunited.com/news/business/whp-completes-the-acquisition-of-vera-wang-fashion-brand/2025011763980"
-   },
-   {
-    "counterparty": "rag & bone (with Guess?, Inc.)",
-    "amount": null,
-    "date": null,
-    "structure": "Joint acquisition; date not in title",
-    "source": "https://whp-global.com/news/whp-global-and-guess-inc-to-acquire-rag-bone"
-   },
-   {
-    "counterparty": "Marc Jacobs (with G-III Apparel Group, bought from LVMH)",
-    "amount": null,
-    "date": null,
-    "structure": "Joint acquisition, completed; date not in title",
-    "source": "https://www.whp-global.com/blogs/brand-news/whp-global-and-g-iii-apparel-group-complete-acquisition-of-marc-jacobs"
-   },
-   {
-    "counterparty": "Lands' End",
-    "amount": null,
-    "date": null,
-    "structure": "Joint venture; date not in title",
-    "source": "https://whp-global.com/news/whp-global-and-lands-end-to-form-joint-venture"
-   }
-  ],
-  "hq": "New York, US",
-  "note": null,
-  "curated": false,
-  "check_status": "not_checked",
-  "id": "cap-whp-global"
  },
  {
   "name": "US Small Business Administration - CAPLines (7(a) revolving lines)",

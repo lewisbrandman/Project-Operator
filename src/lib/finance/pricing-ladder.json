@@ -19,7 +19,34 @@
    ]
   },
   {
-   "type": "Bank asset-based revolver",
+   "type": "Bank asset-based revolver, larger company",
+   "margin": "SOFR + 1.00% to 2.00%",
+   "all_in_today": "about 5.19% to 6.19%",
+   "examples": [
+    {
+     "who": "Boot Barn",
+     "what": "$250 million with Wells Fargo at SOFR + 1.00% to 1.25% (2022)",
+     "source": "https://www.sec.gov/Archives/edgar/data/1610250/000155837022010714/boot-20220711x8k.htm"
+    },
+    {
+     "who": "Carter's",
+     "what": "Up to $750 million at a margin of 1.25% to 1.50% (Nov 2025, press summary of the filing)",
+     "source": "https://ng.investing.com/news/sec-filings/carters-enters-new-750-million-revolving-credit-facility-to-replace-prior-agreement-93CH-2215596"
+    },
+    {
+     "who": "Oxford Industries",
+     "what": "$325 million with Truist at SOFR + 1.25% to 1.75% (2023)",
+     "source": "https://sec.gov/Archives/edgar/data/75288/000117184323001472/exh_991.htm"
+    },
+    {
+     "who": "G-III Apparel",
+     "what": "Up to $700 million with JPMorgan at SOFR + 1.50% to 2.00% (2024)",
+     "source": "https://sec.gov/Archives/edgar/data/821002/000155837024008935/giii-20240604x8k.htm"
+    }
+   ]
+  },
+  {
+   "type": "Bank asset-based revolver, smaller company",
    "margin": "SOFR or CORRA + 1.50% to 2.50%",
    "all_in_today": "about 5.69% to 6.69% in US dollars; 4.32% to 5.32% in Canadian dollars",
    "examples": [
@@ -27,6 +54,11 @@
      "who": "Duluth Trading",
      "what": "$100 million with BMO at SOFR + 1.50% (2025)",
      "source": "https://ng.investing.com/news/sec-filings/duluth-holdings-secures-new-100-million-credit-facility-93CH-1895712"
+    },
+    {
+     "who": "Cato",
+     "what": "$35 million with Wells Fargo at SOFR + 1.60% (2025)",
+     "source": "https://www.sec.gov/Archives/edgar/data/18255/000156276225000045/cato-20250313.htm"
     },
     {
      "who": "Citi Trends",
@@ -41,6 +73,18 @@
    ]
   },
   {
+   "type": "Term loan from a bank-owned factor",
+   "margin": "SOFR (1% floor) + 2.25%",
+   "all_in_today": "about 6.44%",
+   "examples": [
+    {
+     "who": "Crown Crafts",
+     "what": "$8 million term loan from CIT beside a $40 million revolver (2024)",
+     "source": "https://www.sec.gov/Archives/edgar/data/25895/000143774924023124/crws20240720_8k.htm"
+    }
+   ]
+  },
+  {
    "type": "Bank cash-flow revolver and term loan",
    "margin": "SOFR + 3.25% to 3.75%",
    "all_in_today": "about 7.44% to 7.94%",
@@ -49,6 +93,47 @@
      "who": "a.k.a. Brands",
      "what": "$85 million term loan and about $35 million revolver to Oct 2028 (2025)",
      "source": "https://www.businesswire.com/news/home/20251015624069/en/AKA-Brands-Strengthens-Balance-Sheet-with-Refinancing"
+    }
+   ]
+  },
+  {
+   "type": "Average rate actually paid, Canadian retailer",
+   "margin": "6.53% average in fiscal 2024",
+   "all_in_today": null,
+   "examples": [
+    {
+     "who": "Groupe Dynamite",
+     "what": "Revolver up to C$312 million; margin set by a financial ratio",
+     "source": "https://filecache.investorroom.com/mr5ircnw_groupdynamite/108/Q4_2024_Financial_Statements_EN.pdf"
+    }
+   ]
+  },
+  {
+   "type": "Government-guaranteed bank loan",
+   "margin": "Canada: prime + 3% at most (lines prime + 5%). US: base rate + 3.0% to 6.5% at most",
+   "all_in_today": "at most about 7.95% in Canada with prime at 4.95%; about 10.25% to 13.75% in the US if the base rate is prime at 7.25%",
+   "examples": [
+    {
+     "who": "Canada Small Business Financing Program",
+     "what": "Up to $1.15 million; 2% registration fee; for companies with revenue of $10 million or less",
+     "source": "https://ised-isde.canada.ca/site/canada-small-business-financing-program/en/frequently-asked-questions-small-businesses"
+    },
+    {
+     "who": "US SBA 7(a)",
+     "what": "Up to $5 million; 75% to 85% of the loan guaranteed",
+     "source": "https://www.sba.gov/partners/lenders/7a-loan-program/terms-conditions-eligibility"
+    }
+   ]
+  },
+  {
+   "type": "Private credit cash-flow loan (market average)",
+   "margin": "SOFR + 5.10% to 5.28%",
+   "all_in_today": "about 9.29% to 9.47%",
+   "examples": [
+    {
+     "who": "KBRA direct lending data",
+     "what": "Buyout loans to smaller and mid-size companies, September 2026; total debt 3.8 to 4.3 times EBITDA",
+     "source": "https://www.kbra.com/analytics/products/dld/insights/monthly-insights-and-outlook-at-a-glance-october-14-2026"
     }
    ]
   },
@@ -82,14 +167,70 @@
    ]
   },
   {
-   "type": "Average rate actually paid, Canadian retailer",
-   "margin": "6.53% average in fiscal 2024",
+   "type": "Non-bank loan against brand names",
+   "margin": "SOFR + 8.5% (senior) to 13.5% (junior)",
+   "all_in_today": "about 12.69% to 17.69%",
+   "examples": [
+    {
+     "who": "Xcel Brands",
+     "what": "About $10 million in term loans against its brands, at up to 55% of their appraised value (Dec 2024)",
+     "source": "https://www.sec.gov/Archives/edgar/data/1083220/000155837024016245/xelb-20241212xex10d1.htm"
+    }
+   ]
+  },
+  {
+   "type": "Venture debt",
+   "margin": "12.8% yield before fees, 15.2% with fees",
    "all_in_today": null,
    "examples": [
     {
-     "who": "Groupe Dynamite",
-     "what": "Revolver up to C$312 million; margin set by a financial ratio",
-     "source": "https://filecache.investorroom.com/mr5ircnw_groupdynamite/108/Q4_2024_Financial_Statements_EN.pdf"
+     "who": "Trinity Capital",
+     "what": "Average across its loan book, third quarter of 2026",
+     "source": "https://ir.trinitycapital.com/static-files/0cd05d7d-5fc7-495e-8d83-8a46b3ba9c1b"
+    },
+    {
+     "who": "Mercury guide",
+     "what": "Often prime + 3% to 4% with warrants of 10% to 20%, or prime + 1% to 3% with tighter covenants (Feb 2026)",
+     "source": "https://mercury.com/blog/the-venture-debt-term-sheet"
+    }
+   ]
+  },
+  {
+   "type": "Revenue-based advance",
+   "margin": "One-time fee of about 6% to 13% of the amount",
+   "all_in_today": null,
+   "examples": [
+    {
+     "who": "Wayflyer",
+     "what": "Typically 6% to 13%; $6,000 on a $100,000 advance at 6% (Nov 2026)",
+     "source": "https://help-center.wayflyer.com/en/articles/633717-are-there-any-fees-with-wayflyer-funding"
+    },
+    {
+     "who": "Clearco",
+     "what": "Fees start at 3.5% per funded invoice, repaid over 4 to 12 months",
+     "source": "https://help.clear.co/s/article/Understanding-our-pricing"
+    },
+    {
+     "who": "Decathlon Capital",
+     "what": "Growth loan repaid as 1% to 3% of monthly revenue over two to five years",
+     "source": "https://decathloncapital.com/faq/"
+    }
+   ]
+  },
+  {
+   "type": "Purchase order financing",
+   "margin": "1% to 6% a month",
+   "all_in_today": "often 20% or more a year",
+   "examples": [
+    {
+     "who": "NerdWallet guide",
+     "what": "Typical range across lenders; up to 100% of the supplier cost advanced (Feb 2026)",
+     "source": "https://www.nerdwallet.com/business/loans/learn/purchase-order-financing"
+    },
+    {
+     "who": "Drip Capital",
+     "what": "From 0.7% a month on up to $3 million; you repay in 30, 60 or 90 days",
+     "source": "https://www.dripcapital.com/en-us/products/trade-finance/"
     }
    ]
   }
