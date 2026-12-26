@@ -96,8 +96,13 @@ export async function requireSession(): Promise<Session> {
   // A demo's made-up history moves to today once a day has passed. Every page
   // and the layout come through here, and the brand row is locked while it
   // moves, so nothing reads it halfway.
+  // If the move fails, the page still opens on yesterday's dates.
   if (session.isDemoBrand && session.demoAsOf && daysBehind(session.demoAsOf) >= 1) {
-    if (await keepDemoCurrent(session.brandId)) clearScenarioCache(session.brandId);
+    try {
+      if (await keepDemoCurrent(session.brandId)) clearScenarioCache(session.brandId);
+    } catch (error) {
+      console.error("demo clock: could not move the demo to today", error);
+    }
   }
   return session;
 }

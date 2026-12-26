@@ -82,6 +82,10 @@ async function main() {
     // Slow summaries worked out now, so the first visit after a deploy opens at once.
     try {
       const started = Date.now();
+      // Demo dates moved to today first, so the summaries are worked out on them.
+      const { keepAllDemosCurrent } = await import("../src/lib/demo-clock");
+      const moved = await keepAllDemosCurrent();
+      if (moved) console.log(`deploy-setup: demo moved ${moved} days to today.`);
       const { warmPageCaches } = await import("../src/lib/warm");
       await warmPageCaches();
       console.log(`deploy-setup: summaries ready in ${Math.round((Date.now() - started) / 1000)} s.`);

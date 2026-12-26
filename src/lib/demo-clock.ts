@@ -24,11 +24,27 @@ type Move = {
   weeks?: string[];
   /** Only rows of the demo's own history: this column is at or before the old demo_as_of. */
   own?: string;
+  /**
+   * For a table whose unique key holds a moved column: what to do when a
+   * moved row lands on a row that stays (one made after demo_as_of). An
+   * UPDATE would trip the key on rows still waiting to move, so these rows
+   * are taken out and put back in one statement instead.
+   */
+  onConflict?: string;
 };
+
+const ENGAGEMENT_SUM = ["impressions", "views", "adds", "purchases"]
+  .map((c) => `${c} = engagement_buckets.${c} + excluded.${c}`)
+  .join(", ");
 
 const MOVES: Move[] = [
   { table: "orders", times: ["created_at", "cancelled_at"], own: "created_at" },
-  { table: "engagement_buckets", times: ["hour"], own: "hour" },
+  {
+    table: "engagement_buckets",
+    times: ["hour"],
+    own: "hour",
+    onConflict: `on conflict (brand_id, product_id, color, coalesce(region_code, '*'), hour, source) do update set ${ENGAGEMENT_SUM}`,
+  },
   { table: "visit_events", times: ["at"], own: "at" },
   { table: "shopper_visits", times: ["started_at", "last_at"], own: "started_at" },
   { table: "customer_values", times: ["first_order_at", "second_order_at", "last_order_at"] },
@@ -47,9 +63,19 @@ const MOVES: Move[] = [
   },
   { table: "wholesale_commitments", times: ["created_at"], dates: ["ship_start", "ship_end"], own: "created_at" },
   { table: "suppliers", times: ["created_at", "updated_at"], own: "created_at" },
-  { table: "inventory_snapshots", weeks: ["week_start"] },
-  { table: "outreach_sends", dates: ["sent_on"], own: "sent_on" },
+  { table: "inventory_snapshots", weeks: ["week_start"], onConflict: "on conflict do nothing" },
+  { table: "outreach_sends", dates: ["sent_on"], own: "sent_on", onConflict: "on conflict do nothing" },
 ];
+
+async function columnsOf(table: string, client: Queryable) {
+  const rows = await query<{ column_name: string }>(
+    `select column_name from information_schema.columns
+      where table_schema = current_schema() and table_name = $1 order by ordinal_position`,
+    [table],
+    client,
+  );
+  return rows.map((r) => r.column_name);
+}
 
 /** Whole weeks that a total of `days` moved rounds to. */
 const weeksFor = (days: number) => Math.floor((days + 3) / 7);
@@ -79,19 +105,46 @@ export async function keepDemoCurrent(brandId: string, now = new Date(), db?: Qu
       // Number only the parameters this table uses: Postgres refuses unused ones.
       const params: unknown[] = [brandId];
       const param = (value: unknown) => `$${params.push(value)}`;
-      const sets: string[] = [];
+      const shifted = new Map<string, string>();
       if (move.times?.length || move.dates?.length) {
         const d = param(days);
-        for (const c of move.times ?? []) sets.push(`${c} = ${c} + make_interval(days => ${d}::int)`);
-        for (const c of move.dates ?? []) sets.push(`${c} = ${c} + ${d}::int`);
+        for (const c of move.times ?? []) shifted.set(c, `${c} + make_interval(days => ${d}::int)`);
+        for (const c of move.dates ?? []) shifted.set(c, `${c} + ${d}::int`);
       }
       if (weekDays && move.weeks?.length) {
         const w = param(weekDays);
-        for (const c of move.weeks) sets.push(`${c} = ${c} + ${w}::int`);
+        for (const c of move.weeks) shifted.set(c, `${c} + ${w}::int`);
       }
-      if (sets.length === 0) continue;
+      if (shifted.size === 0) continue;
       const own = move.own ? ` and ${move.own} <= ${param(brand.demo_as_of)}` : "";
-      await query(`update ${move.table} set ${sets.join(", ")} where brand_id = $1${own}`, params, client);
+      if (move.onConflict) {
+        // Three statements, not one: an insert still sees the rows its own
+        // statement deleted, and would count them as conflicts.
+        const cols = await columnsOf(move.table, client);
+        const list = cols.join(", ");
+        const out = cols.map((c) => shifted.get(c) ?? c).join(", ");
+        await query(`drop table if exists pg_temp.demo_move`, [], client);
+        await query(`create temp table demo_move (like ${move.table})`, [], client);
+        await query(
+          `insert into pg_temp.demo_move (${list}) select ${out} from ${move.table} where brand_id = $1${own}`,
+          params,
+          client,
+        );
+        await query(
+          `delete from ${move.table} where brand_id = $1${move.own ? ` and ${move.own} <= $2` : ""}`,
+          move.own ? [brandId, brand.demo_as_of] : [brandId],
+          client,
+        );
+        await query(
+          `insert into ${move.table} (${list}) select ${list} from pg_temp.demo_move ${move.onConflict}`,
+          [],
+          client,
+        );
+        await query(`drop table pg_temp.demo_move`, [], client);
+      } else {
+        const sets = [...shifted].map(([c, e]) => `${c} = ${e}`);
+        await query(`update ${move.table} set ${sets.join(", ")} where brand_id = $1${own}`, params, client);
+      }
     }
     await query(
       `update brands set demo_as_of = demo_as_of + make_interval(days => $2::int), demo_days_moved = demo_days_moved + $2::int where id = $1`,

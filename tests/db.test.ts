@@ -596,6 +596,59 @@ describe.skipIf(!url)("database flow", () => {
     expect(await keepDemoCurrent(brandId, new Date("2030-01-01T00:00:00Z"))).toBe(0);
   });
 
+  it("moves dated keys onto days that are still taken, and merges with what came after", async () => {
+    const { keepDemoCurrent } = await import("@/lib/demo-clock");
+    const asOf = new Date("2026-03-30T15:00:00Z"); // a Monday
+    const demo = (await db.queryOne<{ id: string }>(
+      `insert into brands (name, is_demo, demo_as_of) values ('Dense demo', true, $1) returning id`,
+      [asOf],
+    ))!.id;
+    const product = (await db.queryOne<{ id: string }>(
+      `insert into products (brand_id, title) values ($1, 'Tee') returning id`, [demo]))!.id;
+    const variant = (await db.queryOne<{ id: string }>(
+      `insert into variants (brand_id, product_id, size) values ($1, $2, 'M') returning id`, [demo, product]))!.id;
+    const store = (await db.queryOne<{ id: string }>(
+      `insert into locations (brand_id, name) values ($1, 'Store') returning id`, [demo]))!.id;
+    // The same style in the same hour on 21 days in a row: any move lands on a day still taken.
+    await db.query(
+      `insert into engagement_buckets (brand_id, product_id, color, region_code, hour, source, views)
+       select $1, $2, 'Black', 'CA-ON', $3::timestamptz - make_interval(days => d), 'pixel', 1
+         from generate_series(0, 20) d`,
+      [demo, product, new Date("2026-03-30T14:00:00Z")],
+    );
+    // One that came in after the demo's date, where a moved bucket will land.
+    await db.query(
+      `insert into engagement_buckets (brand_id, product_id, color, region_code, hour, source, views)
+       values ($1, $2, 'Black', 'CA-ON', '2026-04-05T14:00:00Z', 'pixel', 10)`,
+      [demo, product],
+    );
+    await db.query(
+      `insert into inventory_snapshots (brand_id, week_start, variant_id, location_id, on_hand)
+       select $1, '2026-03-30'::date - 7 * w, $2, $3, w from generate_series(0, 5) w`,
+      [demo, variant, store],
+    );
+    await db.query(
+      `insert into outreach_sends (brand_id, list_kind, person_ref, sent_on, held_back)
+       select $1, 'second_order', 'p1', '2026-03-30'::date - d, false from generate_series(0, 9) d`,
+      [demo],
+    );
+
+    expect(await keepDemoCurrent(demo, new Date("2026-04-05T16:00:00Z"))).toBe(6);
+    const eng = await db.queryOne<{ n: number; views: number; at: number }>(
+      `select count(*)::int as n, sum(views)::int as views,
+              max(views) filter (where hour = '2026-04-05T14:00:00Z')::int as at
+         from engagement_buckets where brand_id = $1`, [demo]);
+    // 21 own buckets; the one moved onto 5 April merged with the 10 views already there.
+    expect(eng).toEqual({ n: 21, views: 31, at: 11 });
+    const snaps = await db.query<{ week_start: string; on_hand: number }>(
+      `select week_start::text, on_hand from inventory_snapshots where brand_id = $1 order by week_start desc`, [demo]);
+    expect(snaps.map((s) => [s.week_start, s.on_hand])[0]).toEqual(["2026-04-06", 0]);
+    expect(snaps).toHaveLength(6);
+    const sends = await db.queryOne<{ n: number; last: string }>(
+      `select count(*)::int as n, max(sent_on)::text as last from outreach_sends where brand_id = $1`, [demo]);
+    expect(sends).toEqual({ n: 10, last: "2026-04-05" });
+  });
+
   it("counts one person across a shop record, a till record and a guest checkout, keeping no email or phone", async () => {
     const { ingestOrders } = await import("@/lib/shopify/ingest");
     const { resolvePeople, peopleStats } = await import("@/lib/marketing/identity");
