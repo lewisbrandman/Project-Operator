@@ -4,12 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const MODULES = [
+  { href: "/marketing", label: "Marketing" },
+  { href: "/merchandising", label: "Merchandising" },
   { href: "/hub", label: "Hub" },
   { href: "/allocation", label: "Allocation" },
-  { href: "/merchandising", label: "Merchandising" },
-  { href: "/suppliers", label: "Suppliers" },
   { href: "/finance", label: "Finance" },
-  { href: "/marketing", label: "Marketing" },
+  { href: "/suppliers", label: "Suppliers" },
 ];
 
 export function ModuleNav() {

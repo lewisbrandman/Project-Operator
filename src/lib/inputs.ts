@@ -20,21 +20,22 @@ export const INPUTS: { id: InputId; name: string; holds: string; from: string }[
 export type TabKey = "hub" | "allocation" | "merchandising" | "suppliers" | "finance" | "marketing";
 
 export const TAB_INPUTS: Record<TabKey, InputId[]> = {
+  marketing: ["sales", "customers", "visits", "products", "stock"],
+  merchandising: ["products", "sales", "stock", "visits"],
   hub: ["products", "sales", "stock", "customers", "visits", "purchase_orders", "wholesale"],
   allocation: ["products", "sales", "stock", "purchase_orders"],
-  merchandising: ["products", "sales", "stock", "visits"],
-  suppliers: ["products", "purchase_orders", "sales"],
   finance: ["products", "sales", "stock", "purchase_orders", "wholesale"],
-  marketing: ["sales", "customers", "visits", "products", "stock"],
+  suppliers: ["products", "purchase_orders", "sales"],
 };
 
+/** In the order of the tabs across the top. */
 export const TAB_NAME: Record<TabKey, string> = {
+  marketing: "Marketing",
+  merchandising: "Merchandising",
   hub: "Hub",
   allocation: "Allocation",
-  merchandising: "Merchandising",
-  suppliers: "Suppliers",
   finance: "Finance",
-  marketing: "Marketing",
+  suppliers: "Suppliers",
 };
 
 export type InputState = { id: InputId; state: "ready" | "partial" | "missing"; note: string };

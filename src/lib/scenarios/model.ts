@@ -23,10 +23,10 @@ export const CASE_LABEL: Record<CaseName, string> = { worst: "Worst", base: "Bas
 
 export type TabId = "trading" | "allocation" | "merchandising" | "marketing" | "suppliers";
 export const TABS: { id: TabId; label: string; href: string }[] = [
+  { id: "marketing", label: "Marketing", href: "/marketing" },
+  { id: "merchandising", label: "Merchandising", href: "/merchandising" },
   { id: "trading", label: "Hub", href: "/hub" },
   { id: "allocation", label: "Allocation", href: "/allocation" },
-  { id: "merchandising", label: "Merchandising", href: "/merchandising" },
-  { id: "marketing", label: "Marketing", href: "/marketing" },
   { id: "suppliers", label: "Suppliers", href: "/suppliers" },
 ];
 
