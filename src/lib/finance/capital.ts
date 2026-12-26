@@ -59,7 +59,8 @@ export const DEFAULT_CAPITAL: CapitalSettings = {
   extraSupplierDays: 30,
   marketingMonthly: 0,
   cashOnHand: 0,
-  cashYield: 4,
+  // Money-market funds: Crane 100 Money Fund Index 7-day yield 3.98% (cranedata.com ticker, 25 Dec 2026).
+  cashYield: 3.98,
 };
 
 export async function loadCapitalSettings(brandId: string, db?: Queryable): Promise<CapitalSettings> {
