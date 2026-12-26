@@ -3,7 +3,8 @@ import { loadPolicy } from "@/lib/allocation/load";
 import { GRADES } from "@/lib/allocation/types";
 import { query, queryOne } from "@/lib/db";
 import { fmtDate, fmtInt } from "@/lib/format";
-import { connectShop, syncNow, updateLocation, updatePolicy } from "./actions";
+import { connectShop, removeLogo, saveLogo, syncNow, updateLocation, updatePolicy } from "./actions";
+import { brandLogo } from "@/lib/brands";
 import { INPUTS, inputStates, TAB_INPUTS, TAB_NAME, type TabKey } from "@/lib/inputs";
 
 export const metadata = { title: "Settings" };
@@ -15,6 +16,9 @@ const ERRORS: Record<string, string> = {
   shop_belongs_to_another_brand: "That Shopify store is already connected to another brand.",
   not_connected: "Connect a Shopify store first.",
   demo_brand: "The demo brand can't connect to Shopify.",
+  logo_empty: "Choose a logo file first.",
+  logo_type: "Use an SVG, PNG, JPEG or WebP file.",
+  logo_size: "That logo is over 200 KB. Use a smaller file.",
 };
 
 export default async function SettingsPage({
@@ -24,7 +28,7 @@ export default async function SettingsPage({
 }) {
   const session = await requireSession();
   const sp = await searchParams;
-  const [states, shop, locations, bulk, policy] = await Promise.all([
+  const [states, shop, locations, bulk, policy, logo] = await Promise.all([
     inputStates(session.brandId),
     queryOne<{ shop_domain: string; installed_at: Date; last_synced_at: Date | null; scopes: string | null }>(
       `select shop_domain, installed_at, last_synced_at, scopes from shops
@@ -43,6 +47,7 @@ export default async function SettingsPage({
       [session.brandId],
     ),
     loadPolicy(session.brandId),
+    brandLogo(session.brandId),
   ]);
   const canEdit = session.role !== "member";
 
@@ -71,6 +76,39 @@ export default async function SettingsPage({
         </div>
       )}
 
+
+      <section className="section" id="brand">
+        <div className="section-head">
+          <h2 className="title">Brand</h2>
+        </div>
+        <div className="panel brand-settings">
+          <span className="brand-logo large">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {logo ? <img src={logo} alt={`${session.brandName} logo`} /> : <span>{session.brandName.slice(0, 1)}</span>}
+          </span>
+          <div>
+            <strong>{session.brandName}</strong>
+            <div className="muted small-text">Logo shows after [operator] at the top of every page</div>
+          </div>
+          {canEdit && (
+            <div className="brand-settings-actions">
+              <form action={saveLogo} className="actions">
+                <input type="file" name="logo" accept="image/svg+xml,image/png,image/jpeg,image/webp" required />
+                <button className="btn small" type="submit">
+                  {logo ? "Replace logo" : "Add logo"}
+                </button>
+              </form>
+              {logo && (
+                <form action={removeLogo}>
+                  <button className="btn small ghost" type="submit">
+                    Remove
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
 
       <section className="section" id="data">
         <div className="section-head">

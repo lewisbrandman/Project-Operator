@@ -201,55 +201,53 @@ export default async function MerchandisingPage({ searchParams }: { searchParams
             <span className="label funnel-note">Online, last 7 days{region ? `, ${region.name}` : ""}</span>
           </div>
         )}
-        <form action={saveRules} className="panel table-wrap rules-table">
-          <table className="middle">
-            <thead>
-              <tr>
-                <th>On</th>
-                <th>When</th>
-                <th>Then</th>
-                <th className="right">Styles now</th>
-                <th>Settings</th>
-              </tr>
-            </thead>
-            <tbody>
-              {RULE_IDS.map((id) => (
-                <tr key={id} className={policy.rules[id] ? "" : "rule-off"}>
-                  <td>
-                    <input type="checkbox" name={`rule_${id}`} defaultChecked={policy.rules[id]} aria-label={`${RULES[id].name} on`} />
-                  </td>
-                  <td>
-                    <div className="rule-name">
-                      <span className={`dot ${RULE_DOT[RULES[id].effect]}`} />
-                      {RULES[id].name}
-                    </div>
-                    <div className="muted small-text">{RULES[id].when}</div>
-                  </td>
-                  <td className="rule-then">{RULES[id].then.replace("every Nth", `every ${ordinal(policy.clearEvery || 6)}`)}</td>
-                  <td className="right">{RULES[id].engagement && !sources.length ? <span className="muted">Needs data</span> : fmtInt(byRule[id])}</td>
-                  <td>
-                    <RuleSettings id={id} policy={policy} />
-                  </td>
-                </tr>
+        <form action={saveRules} className="panel rules-panel">
+          <ul className="rule-list">
+            {RULE_IDS.map((id) => (
+              <li key={id} className={policy.rules[id] ? "" : "rule-off"}>
+                <label className="rule-toggle">
+                  <input type="checkbox" name={`rule_${id}`} defaultChecked={policy.rules[id]} aria-label={`${RULES[id].name} on`} />
+                  <span className={`dot ${RULE_DOT[RULES[id].effect]}`} />
+                  <span className="rule-name">{RULES[id].name}</span>
+                  <span className="rule-short">{RULES[id].short.replace("every Nth", `every ${ordinal(policy.clearEvery || 6)}`)}</span>
+                </label>
+                <span className="rule-count">
+                  {RULES[id].engagement && !sources.length ? <span className="muted">Needs data</span> : `${fmtInt(byRule[id])} styles`}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <details className="rule-tune">
+            <summary>Fine-tune</summary>
+            <div className="rule-tune-grid">
+              {RULE_IDS.filter((id) => hasSettings(id)).map((id) => (
+                <div key={id} className="rule-tune-item">
+                  <span className="label">{RULES[id].name}</span>
+                  <RuleSettings id={id} policy={policy} />
+                </div>
               ))}
-            </tbody>
-          </table>
+              <div className="rule-tune-item">
+                <span className="label">All rules</span>
+                <div className="rule-settings">
+                  <label className="field inline">
+                    <span className="label">Sales fade by half after (h)</span>
+                    <input type="number" name="halfLifeHours" defaultValue={policy.halfLifeHours} min={6} max={336} />
+                  </label>
+                  <label className="field inline">
+                    <span className="label">Views before rates count</span>
+                    <input type="number" name="minViews" defaultValue={policy.minViews} min={5} max={10000} />
+                  </label>
+                  <label className="field inline">
+                    <span className="label">Weight of adds (%)</span>
+                    <input type="number" name="engagementWeightPct" defaultValue={Math.round(policy.engagementWeight * 100)} min={0} max={100} />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
           <div className="rules-foot">
-            <label className="field inline">
-              <span className="label">Sales lose half their weight after (h)</span>
-              <input type="number" name="halfLifeHours" defaultValue={policy.halfLifeHours} min={6} max={336} />
-            </label>
-            <label className="field inline">
-              <span className="label">Views before rates count</span>
-              <input type="number" name="minViews" defaultValue={policy.minViews} min={5} max={10000} />
-            </label>
-            <label className="field inline">
-              <span className="label">Weight of adds to cart (%)</span>
-              <input type="number" name="engagementWeightPct" defaultValue={Math.round(policy.engagementWeight * 100)} min={0} max={100} />
-            </label>
             <label className="check">
-              <input type="checkbox" name="showBadges" defaultChecked={policy.showBadges} /> Shoppers see badges such as &ldquo;Just sold in
-              Ontario&rdquo;
+              <input type="checkbox" name="showBadges" defaultChecked={policy.showBadges} /> Badges for shoppers, such as &ldquo;Just sold in Ontario&rdquo;
             </label>
             <button className="btn small" type="submit" disabled={session.role === "member"}>
               Save rules
@@ -386,6 +384,8 @@ function sourceName(source: string) {
 }
 
 /** The settings each rule has, inline in its row. */
+const hasSettings = (id: RuleId) => ["stock_guard", "just_sold", "selling", "clearing"].includes(id);
+
 function RuleSettings({ id, policy }: { id: RuleId; policy: MerchPolicy }) {
   const n = (name: string, value: number, min: number, max: number, label: string) => (
     <label className="field inline">

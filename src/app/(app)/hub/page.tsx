@@ -5,19 +5,24 @@ import { coverStatus, fmt1, fmtDelta, fmtInt, fmtMoney, fmtMoneyShort, fmtPct } 
 import { valueAdded, type ValueAdded } from "@/lib/hub/value";
 import { categoryTable, channelWeeks, topStyles } from "@/lib/trading/queries";
 import { Thumb } from "@/components/ProductArt";
+import { RegionSelect } from "@/components/RegionSelect";
+import { loadRegions } from "@/lib/merch/load";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
 export const metadata = { title: "Hub" };
 
 const CHANNEL_NAMES: Record<string, string> = { pos: "Stores", online: "Online", wholesale: "Wholesale" };
 
-export default async function HubPage() {
+export default async function HubPage({ searchParams }: { searchParams: Promise<{ region?: string }> }) {
   const session = await requireSession();
+  const sp = await searchParams;
+  const regions = await loadRegions(session.brandId);
+  const region = regions.find((r) => r.code === sp.region) ?? null;
   const [value, unordered, categories, styles] = await Promise.all([
     valueAdded(session.brandId),
     channelWeeks(session.brandId),
     categoryTable(session.brandId),
-    topStyles(session.brandId),
+    topStyles(session.brandId, 20, region),
   ]);
   const channels = ["pos", "online", "wholesale"].flatMap((c) => unordered.filter((u) => u.channel === c));
   const total = channels.reduce((a, c) => ({ sales: a.sales + c.sales, prevSales: a.prevSales + c.prevSales }), { sales: 0, prevSales: 0 });
@@ -83,7 +88,7 @@ export default async function HubPage() {
                 <th>Category</th>
                 <th className="right">Sales last week</th>
                 <th className="right">Units</th>
-                <th className="right">Stock</th>
+                <th className="right">{region ? "Stock there" : "Stock"}</th>
                 <th className="right">Weeks of cover</th>
                 <th className="right">Sell-through, 4 wks</th>
               </tr>
@@ -114,30 +119,35 @@ export default async function HubPage() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="best-sellers">
         <div className="section-head">
-          <h2 className="title">Best sellers</h2>
-          <span className="label">
-            <span className="dot good" />4+ wks cover <span className="dot warn" style={{ marginLeft: 12 }} />2 to 4{" "}
-            <span className="dot bad" style={{ marginLeft: 12 }} />
-            under 2
-          </span>
+          <h2 className="title">Best sellers{region ? `, ${region.name}` : ""}</h2>
+          <div className="head-controls">
+            <span className="label">
+              <span className="dot good" />4+ wks cover <span className="dot warn" style={{ marginLeft: 12 }} />2 to 4{" "}
+              <span className="dot bad" style={{ marginLeft: 12 }} />
+              under 2
+            </span>
+            <RegionSelect regions={regions} value={region?.code ?? null} anchor="best-sellers" />
+          </div>
         </div>
         <div className="panel table-wrap">
           <table className="middle">
             <thead>
               <tr>
+                <th className="right" style={{ width: 36 }}>#</th>
                 <th>Style and colour</th>
                 <th>Category</th>
                 <th className="right">Units last week</th>
                 <th className="right">Sales</th>
-                <th className="right">Stock</th>
+                <th className="right">{region ? "Stock there" : "Stock"}</th>
                 <th className="right">Weeks of cover</th>
               </tr>
             </thead>
             <tbody>
-              {styles.map((s) => (
+              {styles.map((s, i) => (
                 <tr key={s.label}>
+                  <td className="right muted mono">{i + 1}</td>
                   <td>
                     <div className="with-thumb">
                       <Thumb title={s.title} color={s.color} category={s.category} imageUrl={s.imageUrl} />
@@ -156,8 +166,8 @@ export default async function HubPage() {
               ))}
               {styles.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="empty">
-                    No sales in the last four weeks.
+                  <td colSpan={7} className="empty">
+                    No sales{region ? ` in ${region.name}` : ""} in the last four weeks.
                   </td>
                 </tr>
               )}

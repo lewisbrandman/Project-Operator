@@ -10,6 +10,7 @@ import { query } from "@/lib/db";
 import { enqueueJob } from "@/lib/jobs";
 import { normalizeShopDomain } from "@/lib/shopify/config";
 import { activeShopForBrand } from "@/lib/shopify/tokens";
+import { logoDataUrl } from "@/lib/brands";
 
 async function requireAdmin() {
   const session = await requireSession();
@@ -74,4 +75,24 @@ export async function updatePolicy(formData: FormData) {
   await audit({ brandId: session.brandId, actor: session.userId, action: "allocation.policy.updated", details: { policy } });
   revalidatePath("/settings");
   redirect("/settings?saved=1");
+}
+
+export async function saveLogo(formData: FormData) {
+  const session = await requireAdmin();
+  const file = formData.get("logo");
+  if (!(file instanceof File) || file.size === 0) redirect("/settings?error=logo_empty#brand");
+  const result = logoDataUrl(file.type, new Uint8Array(await file.arrayBuffer()));
+  if ("error" in result) redirect(`/settings?error=logo_${result.error}#brand`);
+  await query(`update brands set logo = $2 where id = $1`, [session.brandId, result.url]);
+  await audit({ brandId: session.brandId, actor: session.userId, action: "brand.logo.updated", details: { type: file.type, bytes: file.size } });
+  revalidatePath("/", "layout");
+  redirect("/settings#brand");
+}
+
+export async function removeLogo() {
+  const session = await requireAdmin();
+  await query(`update brands set logo = null where id = $1`, [session.brandId]);
+  await audit({ brandId: session.brandId, actor: session.userId, action: "brand.logo.removed" });
+  revalidatePath("/", "layout");
+  redirect("/settings#brand");
 }

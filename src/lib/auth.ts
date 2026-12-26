@@ -107,6 +107,21 @@ export async function requireSession(): Promise<Session> {
   return session;
 }
 
+/** Moves the signed-in person to another of their brands. False if they don't belong to it. */
+export async function switchBrand(userId: string, brandId: string): Promise<boolean> {
+  const jar = await cookies();
+  const token = jar.get(COOKIE_NAME)?.value;
+  if (!token) return false;
+  const rows = await query(
+    `update sessions s set brand_id = $3
+      where s.token_hash = $1 and s.user_id = $2
+        and exists (select 1 from memberships m where m.user_id = $2 and m.brand_id = $3)
+      returning 1`,
+    [sha256Hex(token), userId, brandId],
+  );
+  return rows.length > 0;
+}
+
 export async function destroySession() {
   const jar = await cookies();
   const token = jar.get(COOKIE_NAME)?.value;

@@ -101,7 +101,7 @@ Product photos in the hub show each product lying flat, on its own, with no mode
 
 ```bash
 npx tsx scripts/catalog.ts --store www.psychobunny.com --out db/demo/psycho-bunny.json   # already saved in the repo
-npm run db:seed-demo -- --catalog db/demo/psycho-bunny.json --brand "Psycho Bunny (demo numbers)"
+npm run db:seed-demo -- --catalog db/demo/psycho-bunny.json --brand "Psycho Bunny"
 npx tsx scripts/demo-engagement.ts      # redo only the made-up engagement; the seed already runs it
 npx tsx scripts/demo-customers.ts       # redo the made-up customers, with 2.5 years of earlier orders, and their scores; the seed already runs it
 npx tsx scripts/demo-visits.ts          # redo only the made-up site visits; the seed already runs it

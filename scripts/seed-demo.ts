@@ -1,5 +1,5 @@
 import "./_env";
-import { closePool, query, queryOne } from "../src/lib/db";
+import { closePool, pool, query, queryOne } from "../src/lib/db";
 import { hashPassword, randomToken } from "../src/lib/crypto";
 import { ensureRegions } from "../src/lib/merch/load";
 
@@ -13,12 +13,13 @@ import { ensureRegions } from "../src/lib/merch/load";
  * the sales, stock, stores and suppliers are still made up.
  *
  *   npm run db:seed-demo -- [--email demo@operator.test]
- *   npm run db:seed-demo -- --catalog db/demo/psycho-bunny.json --brand "Psycho Bunny (demo numbers)"
+ *   npm run db:seed-demo -- --catalog db/demo/psycho-bunny.json --brand "Psycho Bunny"
  */
 import { readFileSync } from "node:fs";
 import type { CatalogItem } from "./catalog";
 import { seedDemoCustomers } from "./demo-customers";
 import { spreadDemoRegions } from "./demo-regions";
+import { setDemoLogo } from "./demo-logo";
 import { seedDemoResults } from "./demo-results";
 import { seedDemoEngagement } from "./demo-engagement";
 import { seedStockPromise } from "./demo-stock-promise";
@@ -353,6 +354,8 @@ async function main() {
   if (pinned) {
     await query(`insert into merch_overrides (brand_id, product_id, action, note) values ($1, $2, 'pin', 'Launch week')`, [brandId, pinned.id]);
   }
+
+  await setDemoLogo(pool());
 
   // The made-up history reads as of now; the demo clock moves it forward each day after.
   await query(`update brands set demo_as_of = $2, demo_days_moved = 0 where id = $1`, [brandId, now]);

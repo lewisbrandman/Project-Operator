@@ -392,3 +392,52 @@ a.link-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px
 .input-chip .dot { margin-top: 6px; }
 .input-chip .muted { grid-column: 2; font-size: 12.5px; }
 .input-grid td.used { text-align: center; }
+
+/* Follow-up email preview: shown as the customer's inbox would, on paper. */
+.email-preview { background: #fbfaf7; color: #14213a; border-radius: var(--radius); overflow: hidden; }
+.email-head { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; padding: 18px 24px; border-bottom: 1px solid #e4e1da; font-size: 13px; }
+.email-head dt { color: #6b7387; }
+.email-head dd { margin: 0; font-weight: 500; }
+.email-head .muted { color: #6b7387; font-weight: 400; }
+.email-body { padding: 22px 24px 26px; font-size: 15px; line-height: 1.6; }
+.email-body p { margin: 0 0 14px; }
+.email-body .merge { background: #e7edf8; color: #23406e; border-radius: 6px; padding: 1px 6px; font-family: var(--font-mono); font-size: 12px; }
+.email-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 4px 0 18px; }
+.email-picks.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.email-picks.n1 { grid-template-columns: minmax(0, 220px); }
+.email-pick img, .email-pick-blank { width: 100%; aspect-ratio: 1; object-fit: contain; background: #f0eee8; border-radius: 10px; display: block; }
+.email-pick-title { margin-top: 8px; font-weight: 600; font-size: 14px; line-height: 1.3; }
+.email-pick-meta { color: #6b7387; font-size: 13px; }
+.email-signoff span { display: block; }
+.email-signoff span:first-child { font-weight: 600; }
+label.field.checkbox { display: flex; align-items: center; gap: 8px; align-self: end; padding-bottom: 10px; }
+.head-controls { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: flex-end; }
+.region-select { background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 999px; padding: 7px 34px 7px 14px; font: inherit; font-size: 13px; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
+  background-position: calc(100% - 18px) 52%, calc(100% - 13px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+.region-select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.rules-panel { padding: 0; }
+.rule-list { list-style: none; margin: 0; padding: 4px 0; }
+.rule-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.rule-list li.rule-off .rule-name, .rule-list li.rule-off .rule-short, .rule-list li.rule-off .rule-count { opacity: 0.45; }
+.rule-toggle { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; cursor: pointer; min-width: 0; }
+.rule-toggle input[type="checkbox"] { width: 18px; height: 18px; accent-color: #ffffff; margin: 0; }
+.rule-short { color: var(--text-2); font-size: 14px; }
+.rule-count { color: var(--text-2); font-size: 13px; white-space: nowrap; font-family: var(--font-mono); }
+.rule-tune { padding: 0 20px; border-bottom: 1px solid var(--line); }
+.rule-tune summary { cursor: pointer; padding: 14px 0; color: var(--text-2); font-size: 13px; }
+.rule-tune-grid { display: grid; gap: 16px; padding: 4px 0 18px; }
+.rule-tune-item { display: grid; gap: 8px; }
+@media (max-width: 640px) { .rule-list li { align-items: flex-start; flex-direction: column; gap: 6px; } }
+.topbar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-3); flex: none; }
+.brand-mark { display: inline-flex; align-items: center; color: var(--text); font-size: 14px; font-weight: 600; }
+.brand-mark img { height: 30px; width: auto; max-width: 140px; display: block; }
+.brand-cell { display: flex; align-items: center; gap: 12px; }
+.brand-logo { width: 32px; height: 32px; border-radius: 8px; background: var(--raised); display: inline-grid; place-items: center; flex: none; overflow: hidden; color: var(--text-2); font-weight: 600; }
+.brand-logo img { width: 24px; height: 24px; object-fit: contain; display: block; }
+.brand-logo.large { width: 56px; height: 56px; border-radius: 12px; }
+.brand-logo.large img { width: 40px; height: 40px; }
+.brand-settings { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 20px 22px; }
+.brand-settings-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+.brand-settings input[type="file"] { font-size: 13px; color: var(--text-2); max-width: 260px; }

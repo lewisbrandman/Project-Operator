@@ -233,16 +233,29 @@ export async function listMembers(brandId: string, list: ListId, db?: Queryable)
 }
 
 /**
+ * A style's character, read from its name: bold (prints, graphics, flock,
+ * jacquard, reversible, stripes) or classic. A bold buyer is offered bold
+ * pieces first, a classic buyer classic ones.
+ */
+export type Look = "bold" | "classic";
+const BOLD_STYLE = /all[ -]?over|\bflock|\bprint|graphic|jacquard|emboss|hydrochromic|reversible|stripe|camo|tie[ -]?dye|colou?r[ -]?block|bubble|monogram/i;
+const NEUTRAL_COLOUR = /black|white|navy|grey|gray|heather|charcoal|cream|ecru|beige|khaki|oat|stone|sand|natural|bone|ivory|taupe/i;
+export const lookOf = (title: string): Look => (BOLD_STYLE.test(title) ? "bold" : "classic");
+export const boldColour = (color: string | null) => !!color && !NEUTRAL_COLOUR.test(color);
+
+/**
  * What a Second order message can suggest: for a first style family, the
  * families its customers most often bought next (the brand's own when the
  * family is too thin), as product handles in stock online in the customer's
- * size. Never the family they started with.
+ * size. Never the family they started with. Families of the same character
+ * as theirs come first, then the rest, then other in-stock families of their
+ * character; within a family, a colour as bold or as quiet as their style.
  */
 export async function secondOrderCatalog(brandId: string, db?: Queryable) {
   const [picks, stock] = await Promise.all([
     query<{ family: string; next_family: string }>(`select family, next_family from second_order_picks where brand_id = $1 order by family, rank`, [brandId], db),
-    query<{ family: string; title: string; size: string; handle: string | null; units: number }>(
-      `select lower(btrim(p.title)) as family, p.title, coalesce(v.size, '') as size, p.handle, sum(greatest(il.available, 0))::int as units
+    query<{ family: string; title: string; size: string; handle: string | null; color: string | null; units: number }>(
+      `select lower(btrim(p.title)) as family, p.title, coalesce(v.size, '') as size, p.handle, max(v.color) as color, sum(greatest(il.available, 0))::int as units
          from variants v join products p on p.id = v.product_id
          join inventory_levels il on il.variant_id = v.id
          join locations l on l.id = il.location_id and l.is_active and l.kind in ('warehouse', 'online')
@@ -256,21 +269,40 @@ export async function secondOrderCatalog(brandId: string, db?: Queryable) {
   const next = new Map<string, string[]>();
   for (const p of picks) next.set(p.family, [...(next.get(p.family) ?? []), p.next_family]);
   const titles = new Map<string, string>();
-  const bySize = new Map<string, string>();
-  const anySize = new Map<string, string>();
+  const bySize = new Map<string, { handle: string; color: string | null }[]>();
+  const anySize = new Map<string, { handle: string; color: string | null }[]>();
+  const byStock: string[] = [];
   for (const s of stock) {
-    if (!titles.has(s.family)) titles.set(s.family, s.title);
+    if (!titles.has(s.family)) {
+      titles.set(s.family, s.title);
+      byStock.push(s.family);
+    }
     if (!s.handle) continue;
-    if (!bySize.has(`${s.family}|${s.size}`)) bySize.set(`${s.family}|${s.size}`, s.handle);
-    if (!anySize.has(s.family)) anySize.set(s.family, s.handle);
+    const add = (m: Map<string, { handle: string; color: string | null }[]>, k: string) => {
+      const list = m.get(k) ?? [];
+      if (!list.some((x) => x.handle === s.handle)) list.push({ handle: s.handle!, color: s.color });
+      m.set(k, list);
+    };
+    add(bySize, `${s.family}|${s.size}`);
+    add(anySize, s.family);
   }
+  const titleOf = (family: string) => titles.get(family) ?? family.replace(/\b\w/g, (c) => c.toUpperCase());
   return {
-    titleOf: (family: string) => titles.get(family) ?? family.replace(/\b\w/g, (c) => c.toUpperCase()),
+    titleOf,
+    lookOfFamily: (family: string | null): Look | null => (family ? lookOf(titleOf(family)) : null),
     picksFor(family: string | null, size: string | null, count = 3) {
+      const look = family ? lookOf(titleOf(family)) : null;
+      const seen = new Set<string>();
+      const ordered: string[] = [];
+      for (const f of [...(family ? next.get(family) ?? [] : []), ...(next.get("*") ?? [])]) if (!seen.has(f)) seen.add(f), ordered.push(f);
+      const same = look ? ordered.filter((f) => lookOf(titleOf(f)) === look) : ordered;
+      const rest = look ? ordered.filter((f) => lookOf(titleOf(f)) !== look) : [];
+      const more = look ? byStock.filter((f) => !seen.has(f) && lookOf(titleOf(f)) === look) : [];
       const out: string[] = [];
-      for (const f of [...(family ? next.get(family) ?? [] : []), ...(next.get("*") ?? [])]) {
+      for (const f of [...same, ...more, ...rest]) {
         if (f === family) continue;
-        const handle = size ? bySize.get(`${f}|${size}`) : anySize.get(f);
+        const options = (size ? bySize.get(`${f}|${size}`) : anySize.get(f)) ?? [];
+        const handle = (look ? options.find((o) => boldColour(o.color) === (look === "bold")) : undefined)?.handle ?? options[0]?.handle;
         if (handle && !out.includes(handle)) out.push(handle);
         if (out.length === count) break;
       }

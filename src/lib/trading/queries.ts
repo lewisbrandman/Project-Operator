@@ -86,9 +86,21 @@ export async function categoryTable(brandId: string): Promise<CategoryRow[]> {
 
 export type StyleRow = { label: string; title: string; color: string; imageUrl: string | null; category: string; units: number; sales: number; stock: number; coverWeeks: number | null };
 
-export async function topStyles(brandId: string, limit = 12): Promise<StyleRow[]> {
+/**
+ * The best-selling styles and colours last week, everywhere or in one region
+ * (its stores and the online orders shipped there; wholesale has no region).
+ * In a region, stock is what its stores hold, or the warehouse's when it has
+ * no store.
+ */
+export async function topStyles(brandId: string, limit = 20, region: { matches: string[] } | null = null): Promise<StyleRow[]> {
+  const codes = region ? region.matches : null;
   const rows = await query<{ label: string; title: string; color: string; image_url: string | null; category: string; units: string; sales: string; units4w: string; stock: string }>(
-    `with sold as (
+    `with here as (
+       select l.id from locations l
+        where l.brand_id = $1 and l.kind = 'store' and $3::text[] is not null
+          and (upper(l.country) = any($3)
+               or upper(l.country) || '-' || upper(regexp_replace(coalesce(l.region, ''), '^[A-Za-z]{2}-', '')) = any($3))
+     ), sold as (
        select v.product_id, coalesce(v.color, '') as color,
               sum(ol.net_quantity) filter (where o.created_at >= date_trunc('week', now()) - interval '1 week') as units,
               sum(ol.net_amount) filter (where o.created_at >= date_trunc('week', now()) - interval '1 week') as sales,
@@ -96,12 +108,16 @@ export async function topStyles(brandId: string, limit = 12): Promise<StyleRow[]
          from orders o join order_lines ol on ol.order_id = o.id join variants v on v.id = ol.variant_id
         where o.brand_id = $1 and o.cancelled_at is null
           and o.created_at >= date_trunc('week', now()) - interval '4 weeks' and o.created_at < date_trunc('week', now())
+          and ($3::text[] is null or (o.channel <> 'wholesale' and (o.region_code = any($3) or split_part(o.region_code, '-', 1) = any($3))))
         group by 1, 2
      ), stock as (
        select v.product_id, coalesce(v.color, '') as color, sum(greatest(il.available, 0)) as stock
          from inventory_levels il join variants v on v.id = il.variant_id
-         join locations l on l.id = il.location_id and l.kind in ('store', 'warehouse')
+         join locations l on l.id = il.location_id
         where il.brand_id = $1
+          and case when $3::text[] is null then l.kind in ('store', 'warehouse')
+                   when exists (select 1 from here) then l.id in (select id from here)
+                   else l.kind = 'warehouse' end
         group by 1, 2
      )
      select case when s.color = '' then p.title else p.title || ' / ' || s.color end as label, p.title, s.color, p.image_url,
@@ -113,7 +129,7 @@ export async function topStyles(brandId: string, limit = 12): Promise<StyleRow[]
        left join stock k on k.product_id = s.product_id and k.color = s.color
       order by coalesce(s.units, 0) desc, label
       limit $2`,
-    [brandId, limit],
+    [brandId, limit, codes],
   );
   return rows.map((r) => {
     const units4w = Number(r.units4w);

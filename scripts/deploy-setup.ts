@@ -15,7 +15,7 @@ import { migrate } from "./migrate";
  * (Neon's DATABASE_URL_UNPOOLED), since a pooler is meant for short queries.
  */
 const DEMO_EMAIL = "demo@operator.test";
-const DEMO_BRAND = "Psycho Bunny (demo numbers)";
+const DEMO_BRAND = "Psycho Bunny";
 
 async function main() {
   const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
@@ -86,6 +86,9 @@ async function main() {
       const r = await spreadDemoRegions(b.id, b.demo_as_of ? new Date(b.demo_as_of) : new Date());
       if (r.regions) console.log(`deploy-setup: ${r.regions} more demo regions given ${r.orders} online orders and ${r.visits} visits.`);
     }
+
+    const { setDemoLogo } = await import("./demo-logo");
+    if (await setDemoLogo(client)) console.log("deploy-setup: demo logo set.");
 
     // Slow summaries worked out now, so the first visit after a deploy opens at once.
     try {
