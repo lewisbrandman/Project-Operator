@@ -488,3 +488,4 @@ a.strong-link { color: var(--text); font-weight: 600; }
 .lender-logo { flex: none; width: 64px; height: 40px; border-radius: 10px; background: #ffffff; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
 .lender-logo img { max-width: 52px; max-height: 26px; width: auto; height: auto; object-fit: contain; }
 .lender-logo span { color: var(--canvas); font-weight: 700; }
+.th-note { text-transform: none; letter-spacing: 0; font-family: var(--font-text); font-size: 12px; margin-top: 4px; white-space: normal; }

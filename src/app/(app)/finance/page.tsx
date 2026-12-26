@@ -12,6 +12,7 @@ import { saveCapitalRules, saveFinanceRules } from "./actions";
 import { lendersFor } from "@/lib/directory";
 import { Lenders } from "./Lenders";
 import { WhatOthersPay } from "./WhatOthersPay";
+import { WithoutBorrowing } from "./WithoutBorrowing";
 
 export const metadata = { title: "Finance" };
 
@@ -434,6 +435,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               </tbody>
             </table>
           </div>
+          <WithoutBorrowing />
           <WhatOthersPay />
           <Lenders lenders={lenders.list} country={lenders.country} />
           <div className="panel table-wrap">

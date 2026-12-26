@@ -1,0 +1,248 @@
+{
+ "what_idle_cash_earns": [
+  {
+   "what": "US money market funds (Crane 100 index, 7-day yield)",
+   "value": "3.98%",
+   "as_of": "2026-12-25",
+   "source": "https://k8.cranedata.com/archives/all-articles/11444/",
+   "basis": "page read"
+  },
+  {
+   "what": "US overnight rate (SOFR)",
+   "value": "4.19%",
+   "as_of": "2026-12-23",
+   "source": "https://www.sofrrate.com/sofr-rate/2026-12",
+   "basis": "page read"
+  },
+  {
+   "what": "Canadian overnight rate (CORRA)",
+   "value": "2.82%",
+   "as_of": "2026-12-23",
+   "source": "https://www.bankofcanada.ca/valet/observations/AVG.INTWO/json?recent=1",
+   "basis": "page read"
+  },
+  {
+   "what": "Bank of Canada deposit rate",
+   "value": "2.70%",
+   "as_of": "2026-12-09",
+   "source": "https://www.bankofcanada.ca/2026/12/fad-press-release-2026-12-09/?theme_mode=light",
+   "basis": "page read"
+  },
+  {
+   "what": "Paying a supplier 20 days early for a 2% discount (2%/10 net 30), as a yearly return",
+   "value": "37%",
+   "as_of": "article published 2020-09-12, modified 2023-05-04",
+   "source": "https://www.bdc.ca/en/articles-tools/money-finance/manage-finances/early-payment-discount-big-returns-business",
+   "basis": "page read"
+  },
+  {
+   "what": "Paying a supplier 20 days early for a 1% discount (1%/10 net 30), as a yearly return",
+   "value": "18%",
+   "as_of": "article published 2020-09-12, modified 2023-05-04",
+   "source": "https://www.bdc.ca/en/articles-tools/money-finance/manage-finances/early-payment-discount-big-returns-business",
+   "basis": "page read"
+  }
+ ],
+ "companies": [
+  {
+   "company": "lululemon",
+   "cash": "$1.9 billion",
+   "as_of": "2024-04-28",
+   "debt": "None",
+   "backstop": "$393.8 million revolver, unused",
+   "uses": [
+    "buybacks"
+   ],
+   "detail": "$296.9 million of buybacks in one quarter",
+   "period": "Q1 fiscal 2024; balance sheet as of April 28, 2024",
+   "source": "https://corporate.lululemon.com/media/press-releases/2024/06-05-2024-210527670",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  },
+  {
+   "company": "Deckers Brands",
+   "cash": "$1.9 billion",
+   "as_of": "2026-03-31",
+   "debt": "None",
+   "backstop": null,
+   "uses": [
+    "buybacks"
+   ],
+   "detail": "$1.075 billion of buybacks in the year",
+   "period": "Q4 and full fiscal year 2026; balance sheet as of March 31, 2026",
+   "source": "https://www.businesswire.com/news/home/20260521892098/en/Deckers-Brands-Reports-Fourth-Quarter-and-Full-Fiscal-Year-2026-Financial-Results",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  },
+  {
+   "company": "FIGS",
+   "cash": "$76.5 million cash plus $254.7 million short-term investments",
+   "as_of": "2026-09-30",
+   "debt": "None",
+   "backstop": "$100 million revolver, $92.4 million available",
+   "uses": [
+    "short-term investments",
+    "buybacks"
+   ],
+   "detail": "$46.6 million of buybacks in nine months",
+   "period": "Quarter ended September 30, 2026; cash flows for the nine months ended September 30, 2026",
+   "source": "https://www.sec.gov/Archives/edgar/data/0001846576/000162828026071055/figs-20260930.htm",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  },
+  {
+   "company": "Aritzia",
+   "cash": "About $140.8 million",
+   "as_of": "2023-11-26",
+   "debt": "Not stated on this page",
+   "backstop": "$300 million revolver, nothing drawn at 1 Mar 2026",
+   "backstop_source": "https://s21.q4cdn.com/489771965/files/doc_financials/2026/q4/Aritzia-Inc-Q4-2026-MDA.pdf",
+   "uses": [
+    "stores",
+    "buybacks"
+   ],
+   "detail": "Buybacks come after investment in boutiques and infrastructure",
+   "period": "Cash as at November 26, 2023; release dated January 18, 2024",
+   "source": "https://investors.aritzia.com/investor-news/press-release-details/2024/ARITZIA-ANNOUNCES-NORMAL-COURSE-ISSUER-BID/default.aspx",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  },
+  {
+   "company": "Zumiez",
+   "cash": "$160.6 million in cash and marketable securities",
+   "as_of": "2026-01-31",
+   "debt": "None at year end",
+   "backstop": null,
+   "uses": [
+    "short-term investments",
+    "buybacks"
+   ],
+   "detail": "$38.3 million of buybacks in the year",
+   "period": "Fiscal 2025 (52 weeks ended January 31, 2026); balance sheet as of January 31, 2026",
+   "source": "https://www.sec.gov/Archives/edgar/data/1318008/000117184326001527/exh_991.htm",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  },
+  {
+   "company": "The Buckle",
+   "cash": null,
+   "as_of": "2027-01-29",
+   "debt": null,
+   "backstop": null,
+   "uses": [
+    "dividends"
+   ],
+   "detail": "$2.50 a share special dividend plus $0.35 quarterly",
+   "period": "Dividends payable January 29, 2027 to holders of record on January 15, 2027",
+   "source": "https://finviz.com/news/430997/the-buckle-inc-announces-a-250-per-share-special-cash-dividend-and-a-035-per-share-quarterly-dividend",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  },
+  {
+   "company": "The Cato Corporation",
+   "cash": "$22.6 million cash plus $59.7 million short-term investments",
+   "as_of": "2026-10-31",
+   "debt": "None",
+   "backstop": "$35 million asset-based line, $27 million available, unused",
+   "uses": [
+    "short-term investments"
+   ],
+   "detail": "Keeps an unused asset-based line to March 2028",
+   "period": "Quarter ended October 31, 2026; cash flows for the nine months ended October 31, 2026",
+   "source": "https://www.sec.gov/Archives/edgar/data/0000018255/000156276226000136/cato26qtr3q.htm",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  },
+  {
+   "company": "Revolve Group",
+   "cash": "$269 million",
+   "as_of": "2023-06-30",
+   "debt": "None",
+   "backstop": null,
+   "uses": [
+    "buybacks"
+   ],
+   "detail": "Buyback programme of up to $100 million",
+   "period": "As of June 30, 2023",
+   "source": "https://s203.q4cdn.com/458606031/files/doc_news/Revolve-Group-Inc.-Announces-100-Million-Stock-Repurchase-Program-2023.pdf",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  },
+  {
+   "company": "Columbia Sportswear",
+   "cash": "$535.4 million in cash and short-term investments",
+   "as_of": "2026-03-31",
+   "debt": "None",
+   "backstop": null,
+   "uses": [
+    "short-term investments",
+    "buybacks",
+    "dividends"
+   ],
+   "detail": "$150.0 million of buybacks in one quarter; $0.30 a share quarterly dividend",
+   "period": "Three months ended March 31, 2026; balance sheet as of March 31, 2026",
+   "source": "https://investor.columbia.com/news-events/press-releases/detail/385/",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  },
+  {
+   "company": "On Holding",
+   "cash": "CHF 1,339 million",
+   "as_of": "2026-09-30",
+   "debt": "None",
+   "backstop": "CHF 700 million facility to July 2028, nothing drawn",
+   "uses": [
+    "stores",
+    "buybacks"
+   ],
+   "detail": "Buyback programme of up to US$1 billion approved",
+   "period": "Nine months ended September 30, 2026; balance sheet as of September 30, 2026",
+   "source": "https://s21.q4cdn.com/241001792/files/content_files/Q3-2026-MDA.pdf",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  },
+  {
+   "company": "Shoe Carnival",
+   "cash": "$130.7 million in cash and marketable securities",
+   "as_of": "2026-01-31",
+   "debt": "None, for the 21st year running",
+   "backstop": null,
+   "uses": [
+    "dividends",
+    "stores"
+   ],
+   "detail": "$0.17 a share quarterly dividend; $44.7 million spent on stores and equipment",
+   "period": "Fiscal 2025, ended January 31, 2026",
+   "source": "https://www.businesswire.com/news/home/20260326640844/en/Shoe-Carnival-Reports-Fourth-Quarter-and-Fiscal-2025-Results-Provides-Fiscal-2026-Guidance",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  },
+  {
+   "company": "Weyco Group",
+   "cash": "$91.2 million",
+   "as_of": "2026-09-30",
+   "debt": "None",
+   "backstop": null,
+   "uses": [
+    "dividends"
+   ],
+   "detail": "$2.00 a share special dividend plus $0.28 quarterly",
+   "period": "Nine months ended September 30, 2026; balance sheet as of September 30, 2026",
+   "source": "https://finviz.com/news/414727/weyco-reports-third-quarter-2026-sales-and-earnings-declares-special-cash-dividend-of-200-per-share",
+   "basis": "page read",
+   "read_on": "2026-12-26"
+  }
+ ],
+ "pattern": {
+  "companies_read": 12,
+  "report_no_borrowings": 10,
+  "keep_an_unused_credit_line": 5,
+  "uses_of_cash": {
+   "buybacks": 8,
+   "short-term investments": 4,
+   "stores": 3,
+   "dividends": 4
+  },
+  "note": "Counts are of the company pages read on 2026-12-26; a company can appear under more than one use."
+ }
+}

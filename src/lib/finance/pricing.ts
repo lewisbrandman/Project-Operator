@@ -1,4 +1,5 @@
 import raw from "./pricing-ladder.json";
+import cash from "./no-borrowing.json";
 import { safeUrl } from "../directory";
 
 /**
@@ -37,3 +38,36 @@ function load(): { rows: PricingRow[]; asOf: string | null; sofr: string | null;
 }
 
 export const PRICING = load();
+
+
+/**
+ * For brands with enough cash to need no loan: what idle cash earns instead, and what
+ * cash-rich apparel and footwear companies do with theirs. Public figures, each with its
+ * source (the research thread's disclosed-terms.json, "no_borrowing").
+ */
+export type CashYield = { what: string; value: string; asOf: string | null; source: string | null };
+export type CashRichCompany = { company: string; cash: string; asOf: string | null; debt: string | null; backstop: string | null; uses: string[]; detail: string | null; source: string | null };
+
+function loadCash() {
+  const r = cash as { what_idle_cash_earns?: unknown[]; companies?: unknown[]; pattern?: Record<string, unknown> };
+  const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : null);
+  const yields = (r.what_idle_cash_earns ?? []).flatMap((v): CashYield[] => {
+    const o = obj(v);
+    const what = o && str(o.what);
+    const value = o && str(o.value, 20);
+    return o && what && value ? [{ what, value, asOf: str(o.as_of, 60), source: safeUrl(o.source) }] : [];
+  });
+  const companies = (r.companies ?? []).flatMap((v): CashRichCompany[] => {
+    const o = obj(v);
+    const company = o && str(o.company, 80);
+    const c = o && str(o.cash, 60);
+    if (!o || !company || !c) return [];
+    const uses = Array.isArray(o.uses) ? o.uses.filter((u): u is string => typeof u === "string").map((u) => u.slice(0, 40)) : [];
+    return [{ company, cash: c, asOf: str(o.as_of, 10), debt: str(o.debt, 80), backstop: str(o.backstop, 120), uses, detail: str(o.detail), source: safeUrl(o.source) }];
+  });
+  const p = r.pattern ?? {};
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return { yields, companies, read: num(p.companies_read), noBorrowings: num(p.report_no_borrowings), unusedLine: num(p.keep_an_unused_credit_line) };
+}
+
+export const NO_BORROWING = loadCash();
