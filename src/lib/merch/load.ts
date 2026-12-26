@@ -1,7 +1,7 @@
 import { query, queryOne, type Queryable } from "../db";
 import { FRONT_DOOR } from "../marketing/customers";
 import { type FrontDoors, rankRegion } from "./rank";
-import { regionFor, regionName } from "./regions";
+import { regionFor, regionName, regionsToAdd } from "./regions";
 import { DEFAULT_MERCH_POLICY, type EngagementBucket, type MerchItem, type MerchOverride, type MerchPolicy, type Region, type SaleBucket } from "./types";
 
 /** "CA-ON" for a location or an order's region columns. */
@@ -9,26 +9,40 @@ const LOCATION_REGION = `case when l.country is null then null when l.region is 
                          else upper(l.country) || '-' || upper(regexp_replace(l.region, '^[A-Za-z]{2}-', '')) end`;
 
 /**
- * Makes sure every province or state with a store has a region, and so does
- * any other place that bought at least 20 units online in 90 days. Existing
+ * Makes sure the brand has its regions: every province or state with a
+ * store, then the places that sold most in the last year, then the biggest
+ * markets with no sales yet, up to 23 (24 choices with Everywhere). Existing
  * regions, and any names people gave them, are kept.
  */
 export async function ensureRegions(brandId: string, db?: Queryable) {
-  const codes = await query<{ code: string }>(
-    `select distinct ${LOCATION_REGION} as code
-       from locations l
-      where l.brand_id = $1 and l.kind = 'store' and l.is_active and l.country is not null
-     union
-     select o.region_code
-       from orders o join order_lines ol on ol.order_id = o.id
-      where o.brand_id = $1 and o.region_code is not null and o.channel = 'online'
-        and o.created_at > now() - interval '90 days'
-      group by o.region_code
-     having sum(ol.net_quantity) >= 20`,
-    [brandId],
-    db,
-  );
-  const rows = codes.filter((c) => c.code).map((c) => ({ code: c.code, name: regionName(c.code), matches: [c.code] }));
+  const [existing, stores, sales] = await Promise.all([
+    loadRegions(brandId, db),
+    query<{ code: string | null }>(
+      `select distinct ${LOCATION_REGION} as code
+         from locations l
+        where l.brand_id = $1 and l.kind = 'store' and l.is_active and l.country is not null`,
+      [brandId],
+      db,
+    ),
+    query<{ code: string }>(
+      `select o.region_code as code
+         from orders o join order_lines ol on ol.order_id = o.id
+        where o.brand_id = $1 and o.region_code is not null and o.channel in ('online', 'pos')
+          and o.created_at > now() - interval '365 days'
+        group by o.region_code
+       having sum(ol.net_quantity) > 0
+        order by sum(ol.net_quantity) desc`,
+      [brandId],
+      db,
+    ),
+  ]);
+  const add = regionsToAdd({
+    existing,
+    storeCodes: stores.map((s) => s.code).filter((c): c is string => !!c),
+    bySales: sales.map((s) => s.code),
+  });
+  if (add.length === 0) return existing;
+  const rows = add.map((code) => ({ code, name: regionName(code), matches: [code] }));
   if (rows.length) {
     await query(
       `insert into regions (brand_id, code, name, matches)

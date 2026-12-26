@@ -208,7 +208,10 @@ describe.skipIf(!url)("database flow", () => {
       ),
     );
     const regions = await ensureRegions(brandId);
-    expect(regions.map((r) => r.code)).toEqual(["US-NY", "CA-ON"]);
+    // Both stores' provinces, then the biggest markets as shells: 23 regions, 24 choices with Everywhere.
+    expect(regions).toHaveLength(23);
+    expect(regions.map((r) => r.code)).toEqual(expect.arrayContaining(["US-NY", "CA-ON", "US-CA", "US-TX", "CA-QC"]));
+    expect((await ensureRegions(brandId)).length).toBe(23);
 
     // A shopper buys the polo in the New York store.
     const written = await ingestOrderWebhook(

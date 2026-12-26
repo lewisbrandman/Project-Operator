@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { engagementCounts, engagementFor, quantile } from "../src/lib/merch/engagement";
 import { variantNumber } from "../src/lib/merch/events";
 import { rankRegion } from "../src/lib/merch/rank";
-import { regionsFromCodes } from "../src/lib/merch/regions";
+import { largestMarkets, REGION_TARGET, regionsFromCodes, regionsToAdd } from "../src/lib/merch/regions";
 import { DEFAULT_RULES } from "../src/lib/merch/rules";
 import { DEFAULT_MERCH_POLICY, type EngagementBucket, type MerchItem, type MerchOverride, type MerchPolicy, type SaleBucket } from "../src/lib/merch/types";
 
@@ -165,5 +165,23 @@ describe("rules", () => {
     // Not where most orders already come from returning customers, and not with sizes missing.
     expect(find(run(on, REGIONS.find((r) => r.code === "US-NY")!), "door").rule).not.toBe("front_door");
     expect(find(run(on), "door-thin").rule).not.toBe("front_door");
+  });
+});
+
+describe("regions", () => {
+  it("adds stores' provinces, then the places that sell most, then the biggest markets, up to 23", () => {
+    const existing = regionsFromCodes(["CA-ON"]);
+    const add = regionsToAdd({ existing, storeCodes: ["CA-ON", "US-NY"], bySales: ["US-AZ", "CA-ON", "US-NY", "US-FL"] });
+    expect(REGION_TARGET).toBe(23);
+    expect(existing.length + add.length).toBe(23);
+    // Kept, not added twice; stores first, then sales, then size.
+    expect(add.slice(0, 4)).toEqual(["US-NY", "US-AZ", "US-FL", "US-CA"]);
+    expect(new Set(add).size).toBe(add.length);
+    expect(add).not.toContain("CA-ON");
+    // Only countries the brand sells in.
+    expect(largestMarkets(["CA"]).every((c) => c.startsWith("CA-"))).toBe(true);
+    // Stores always get a region, even past 23.
+    const full = regionsFromCodes(largestMarkets(["US"]).slice(0, 23));
+    expect(regionsToAdd({ existing: full, storeCodes: ["CA-QC"], bySales: ["CA-BC"] })).toEqual(["CA-QC"]);
   });
 });

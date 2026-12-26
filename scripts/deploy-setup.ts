@@ -79,6 +79,14 @@ async function main() {
       console.log(`deploy-setup: demo results added: ${r.alternates} second-source orders, ${r.sends} list sends, ${r.runs} replenishments.`);
     }
 
+    // A demo's regions grow to the biggest markets; the new ones get a share of its made-up online activity.
+    const demos = await client.query<{ id: string; demo_as_of: Date | null }>(`select id, demo_as_of from brands where is_demo`);
+    for (const b of demos.rows) {
+      const { spreadDemoRegions } = await import("./demo-regions");
+      const r = await spreadDemoRegions(b.id, b.demo_as_of ? new Date(b.demo_as_of) : new Date());
+      if (r.regions) console.log(`deploy-setup: ${r.regions} more demo regions given ${r.orders} online orders and ${r.visits} visits.`);
+    }
+
     // Slow summaries worked out now, so the first visit after a deploy opens at once.
     try {
       const started = Date.now();
