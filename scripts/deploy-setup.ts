@@ -90,6 +90,22 @@ async function main() {
     const { setDemoLogo } = await import("./demo-logo");
     if (await setDemoLogo(client)) console.log("deploy-setup: demo logo set.");
 
+    // Customer models worked out before cross-sell strength was kept get worked out again once.
+    const stale = await client.query<{ id: string; demo_as_of: Date | null }>(
+      `select distinct b.id, b.demo_as_of from brands b join second_order_picks p on p.brand_id = b.id where p.lift is null`,
+    );
+    for (const b of stale.rows) {
+      const { refreshCustomerValues } = await import("../src/lib/marketing/customers");
+      const t = Date.now();
+      await refreshCustomerValues(b.id, b.demo_as_of ? new Date(b.demo_as_of) : new Date());
+      console.log(`deploy-setup: customer model refreshed with cross-sell in ${Math.round((Date.now() - t) / 1000)} s.`);
+    }
+
+    // The shared supplier directory and capital sources, from db/directory.
+    const { loadDirectoryFiles } = await import("./load-directory");
+    const loaded = await loadDirectoryFiles(client);
+    if (loaded.suppliers || loaded.capital) console.log(`deploy-setup: directory has ${loaded.suppliers} suppliers and ${loaded.capital} capital sources from the files.`);
+
     // Slow summaries worked out now, so the first visit after a deploy opens at once.
     try {
       const started = Date.now();

@@ -218,7 +218,7 @@ export const FRONT_DOOR = { windowDays: 90, shrinkBuyers: 100, minBuyers: 100, l
 export const PROTECT = { minOrders: 2, fullPriceShare: 0.8, fullPriceAt: 0.95 };
 
 /** Second order picks: the families most often bought next, from at least this many customers, else the brand's own. */
-export const PICKS = { perFamily: 5, minCustomers: 10 };
+export const PICKS = { perFamily: 8, minCustomers: 10 };
 
 /** Order lines for the given orders, with each line's family, size and whether it sold at full price or 30% off or more. */
 async function loadLines(brandId: string, orderIds: string[], db?: Queryable) {
@@ -287,14 +287,25 @@ export function secondOrderPicks(histories: CustomerHistory[], linesByOrder: Map
       for (const g of seconds) add(f, g);
     }
   }
-  const out: { family: string; rank: number; next_family: string; customers: number; share: number }[] = [];
+  // Cross-sell: a family's own next buys, ranked by how much more often its
+  // starters bought them than every second-order customer did (lift), so a
+  // style that everyone buys anyway doesn't crowd out a real pairing.
+  const all = pairs.get("*") ?? new Map<string, number>();
+  const allN = starters.get("*") ?? 0;
+  const out: { family: string; rank: number; next_family: string; customers: number; share: number; lift: number }[] = [];
   for (const [family, m] of pairs) {
     const n = starters.get(family) ?? 0;
     [...m.entries()]
       .filter(([, c]) => c >= PICKS.minCustomers || family === "*")
-      .sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0]))
+      .map(([next, c]) => {
+        const base = allN ? (all.get(next) ?? 0) / allN : 0;
+        return { next, c, lift: family === "*" || !base ? 1 : c / n / base };
+      })
+      .sort((p, q) => (family === "*" ? 0 : q.lift - p.lift) || q.c - p.c || p.next.localeCompare(q.next))
       .slice(0, PICKS.perFamily)
-      .forEach(([next, c], i) => out.push({ family, rank: i + 1, next_family: next, customers: c, share: Math.round((c / n) * 10_000) / 10_000 }));
+      .forEach(({ next, c, lift }, i) =>
+        out.push({ family, rank: i + 1, next_family: next, customers: c, share: Math.round((c / n) * 10_000) / 10_000, lift: Math.round(lift * 1000) / 1000 }),
+      );
   }
   return out;
 }
@@ -321,7 +332,19 @@ export async function refreshCustomerValues(brandId: string, asOf = new Date(), 
   const gg: GammaGamma | null = fitGammaGamma(rfms);
   const meanOrder = histories.reduce((s, h) => s + h.days.reduce((t, d) => t + d.amount, 0) / h.days.length, 0) / histories.length;
 
-  const gaps = histories.filter((h) => h.days.length > 1).map((h) => (h.days[1]!.day.getTime() - h.days[0]!.day.getTime()) / DAY);
+  // The send day is when customers come back on their own: a customer who
+  // was messaged between their first and second order doesn't count, so the
+  // day keeps moving with the brand's own unprompted returns.
+  const messaged = new Map<string, Date[]>();
+  for (const r of await query<{ person_ref: string; sent_on: Date }>(
+    `select person_ref, sent_on from outreach_sends where brand_id = $1 and not held_back and sent_on <= $2::date`,
+    [brandId, asOf],
+    db,
+  ))
+    messaged.set(r.person_ref, [...(messaged.get(r.person_ref) ?? []), new Date(r.sent_on)]);
+  const unprompted = (h: CustomerHistory) =>
+    !(messaged.get(h.ref) ?? []).some((d) => d.getTime() >= h.days[0]!.day.getTime() - DAY && d.getTime() <= h.days[1]!.day.getTime());
+  const gaps = histories.filter((h) => h.days.length > 1 && unprompted(h)).map((h) => (h.days[1]!.day.getTime() - h.days[0]!.day.getTime()) / DAY);
   const windows = secondOrderWindows(gaps);
 
   const linesByOrder = await loadLines(brandId, histories.flatMap((h) => h.days.flatMap((d) => d.orderIds)), db);
@@ -385,9 +408,9 @@ export async function refreshCustomerValues(brandId: string, asOf = new Date(), 
   const picks = secondOrderPicks(histories, linesByOrder);
   await query(`delete from second_order_picks where brand_id = $1`, [brandId], db);
   await query(
-    `insert into second_order_picks (brand_id, family, rank, next_family, customers, share)
-     select $1, r.family, r.rank, r.next_family, r.customers, r.share
-       from jsonb_to_recordset($2::jsonb) as r(family text, rank int, next_family text, customers int, share numeric)`,
+    `insert into second_order_picks (brand_id, family, rank, next_family, customers, share, lift)
+     select $1, r.family, r.rank, r.next_family, r.customers, r.share, r.lift
+       from jsonb_to_recordset($2::jsonb) as r(family text, rank int, next_family text, customers int, share numeric, lift numeric)`,
     [brandId, JSON.stringify(picks)],
     db,
   );

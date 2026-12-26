@@ -8,7 +8,7 @@ import { loadModel } from "@/lib/marketing/queries";
 import { MarketingViews } from "./MarketingViews";
 import { TabAssumptions } from "@/components/scenarios/ScenarioSection";
 
-export const metadata = { title: "Customer base" };
+export const metadata = { title: "Customer Base" };
 
 const fmtDay = (d: Date) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Toronto" });
 const monthShort = (d: Date) => d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
@@ -29,7 +29,7 @@ export default async function CustomerBasePage() {
   const header = (
     <div className="section-head">
       <div>
-        <h1 className="display">Customer base</h1>
+        <h1 className="display">Customer Base</h1>
       </div>
       <div style={{ textAlign: "right" }}>
         <MarketingViews on="base" />

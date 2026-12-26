@@ -62,11 +62,28 @@ describe("outreach rules", () => {
     histories.push(history("one-order", ["x"]));
     const picks = secondOrderPicks(histories, lines);
     expect(picks.filter((p) => p.family === "polo")).toEqual([
-      { family: "polo", rank: 1, next_family: "short", customers: 20, share: 0.6667 },
-      { family: "polo", rank: 2, next_family: "tee", customers: 10, share: 0.3333 },
+      { family: "polo", rank: 1, next_family: "short", customers: 20, share: 0.6667, lift: 1 },
+      { family: "polo", rank: 2, next_family: "tee", customers: 10, share: 0.3333, lift: 1 },
     ]);
     expect(picks.filter((p) => p.family === "*").map((p) => p.next_family)).toEqual(["short", "tee"]);
     expect(picks.some((p) => p.family === "jacket")).toBe(false);
+  });
+
+  it("ranks a style's next buys by how much more its buyers bought them than everyone did", () => {
+    const lines = new Map<string, ReturnType<typeof line>[]>();
+    const histories: CustomerHistory[] = [];
+    // 40 polo starters: 15 buy a tee next, 25 a short. 60 others: 50 buy a short, 10 a tee.
+    for (let i = 0; i < 100; i++) {
+      const first = i < 40 ? "polo" : "cap";
+      const next = i < 40 ? (i < 15 ? "tee" : "short") : i < 90 ? "short" : "tee";
+      lines.set(`f${i}`, [line(`f${i}`, first, "M", 1)]);
+      lines.set(`n${i}`, [line(`n${i}`, next, "M", 1)]);
+      histories.push(history(`p${i}`, [`f${i}`], [`n${i}`]));
+    }
+    const polo = secondOrderPicks(histories, lines).filter((p) => p.family === "polo");
+    // Shorts are bought more, but tees are what polo buyers buy far more than everyone: 15/40 vs 25/100.
+    expect(polo.map((p) => p.next_family)).toEqual(["tee", "short"]);
+    expect(polo[0]!.lift).toBe(1.5);
   });
 
   it("finds the key sizes: the fewest that make up 60% of a category's units", () => {

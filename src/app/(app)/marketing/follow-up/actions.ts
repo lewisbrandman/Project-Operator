@@ -17,7 +17,7 @@ export async function saveFollowUp(formData: FormData) {
     senderName: text("senderName", 80),
     senderTitle: text("senderTitle", 80),
     senderEmail: email,
-    subject: text("subject", 120) || current.subject,
+    subject: text("subject", 120),
     picks: formData.get("picks") === "3" ? 3 : 2,
     lifeYears: Number.isFinite(life) ? Math.min(30, Math.max(1, Math.round(life))) : current.lifeYears,
     joke: formData.get("joke") === "on",

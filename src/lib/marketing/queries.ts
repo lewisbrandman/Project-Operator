@@ -238,6 +238,8 @@ export async function listMembers(brandId: string, list: ListId, db?: Queryable)
  * pieces first, a classic buyer classic ones.
  */
 export type Look = "bold" | "classic";
+/** A pairing counts as cross-sell when its buyers bought it this much more often than everyone did, and enough of them did. */
+export const CROSS_SELL = { minLift: 1.2, minCustomers: 20 };
 const BOLD_STYLE = /all[ -]?over|\bflock|\bprint|graphic|jacquard|emboss|hydrochromic|reversible|stripe|camo|tie[ -]?dye|colou?r[ -]?block|bubble|monogram/i;
 const NEUTRAL_COLOUR = /black|white|navy|grey|gray|heather|charcoal|cream|ecru|beige|khaki|oat|stone|sand|natural|bone|ivory|taupe/i;
 export const lookOf = (title: string): Look => (BOLD_STYLE.test(title) ? "bold" : "classic");
@@ -253,7 +255,11 @@ export const boldColour = (color: string | null) => !!color && !NEUTRAL_COLOUR.t
  */
 export async function secondOrderCatalog(brandId: string, db?: Queryable) {
   const [picks, stock] = await Promise.all([
-    query<{ family: string; next_family: string }>(`select family, next_family from second_order_picks where brand_id = $1 order by family, rank`, [brandId], db),
+    query<{ family: string; next_family: string; lift: string | null; customers: number }>(
+      `select family, next_family, lift, customers from second_order_picks where brand_id = $1 order by family, rank`,
+      [brandId],
+      db,
+    ),
     query<{ family: string; title: string; size: string; handle: string | null; color: string | null; units: number }>(
       `select lower(btrim(p.title)) as family, p.title, coalesce(v.size, '') as size, p.handle, max(v.color) as color, sum(greatest(il.available, 0))::int as units
          from variants v join products p on p.id = v.product_id
@@ -267,7 +273,12 @@ export async function secondOrderCatalog(brandId: string, db?: Queryable) {
     ),
   ]);
   const next = new Map<string, string[]>();
-  for (const p of picks) next.set(p.family, [...(next.get(p.family) ?? []), p.next_family]);
+  const pairedWith = new Map<string, string[]>();
+  for (const p of picks) {
+    next.set(p.family, [...(next.get(p.family) ?? []), p.next_family]);
+    if (p.family !== "*" && p.next_family !== p.family && Number(p.lift ?? 0) >= CROSS_SELL.minLift && p.customers >= CROSS_SELL.minCustomers)
+      pairedWith.set(p.family, [...(pairedWith.get(p.family) ?? []), p.next_family]);
+  }
   const titles = new Map<string, string>();
   const bySize = new Map<string, { handle: string; color: string | null }[]>();
   const anySize = new Map<string, { handle: string; color: string | null }[]>();
@@ -290,25 +301,41 @@ export async function secondOrderCatalog(brandId: string, db?: Queryable) {
   return {
     titleOf,
     lookOfFamily: (family: string | null): Look | null => (family ? lookOf(titleOf(family)) : null),
+    /**
+     * Picks for one customer. Cross-sell first: the families buyers of theirs
+     * went on to buy far more than everyone else did. When those run short,
+     * families of the same look (bold or classic), then the rest. `basis` is
+     * "came_back" only when every pick is a cross-sell pick, so the note
+     * can say so truthfully.
+     */
+    picksDetail,
     picksFor(family: string | null, size: string | null, count = 3) {
-      const look = family ? lookOf(titleOf(family)) : null;
-      const seen = new Set<string>();
-      const ordered: string[] = [];
-      for (const f of [...(family ? next.get(family) ?? [] : []), ...(next.get("*") ?? [])]) if (!seen.has(f)) seen.add(f), ordered.push(f);
-      const same = look ? ordered.filter((f) => lookOf(titleOf(f)) === look) : ordered;
-      const rest = look ? ordered.filter((f) => lookOf(titleOf(f)) !== look) : [];
-      const more = look ? byStock.filter((f) => !seen.has(f) && lookOf(titleOf(f)) === look) : [];
-      const out: string[] = [];
-      for (const f of [...same, ...more, ...rest]) {
-        if (f === family) continue;
-        const options = (size ? bySize.get(`${f}|${size}`) : anySize.get(f)) ?? [];
-        const handle = (look ? options.find((o) => boldColour(o.color) === (look === "bold")) : undefined)?.handle ?? options[0]?.handle;
-        if (handle && !out.includes(handle)) out.push(handle);
-        if (out.length === count) break;
-      }
-      return out;
+      return picksDetail(family, size, count).handles;
     },
   };
+
+  function picksDetail(family: string | null, size: string | null, count = 3): { handles: string[]; basis: "came_back" | "style" } {
+      const look = family ? lookOf(titleOf(family)) : null;
+      const handleOf = (f: string) => {
+        const options = (size ? bySize.get(`${f}|${size}`) : anySize.get(f)) ?? [];
+        return (look ? options.find((o) => boldColour(o.color) === (look === "bold")) : undefined)?.handle ?? options[0]?.handle;
+      };
+      const out: string[] = [];
+      const used = new Set<string>(family ? [family] : []);
+      const take = (f: string) => {
+        if (used.has(f) || out.length >= count) return;
+        const h = handleOf(f);
+        if (h && !out.includes(h)) out.push(h), used.add(f);
+      };
+      for (const f of family ? pairedWith.get(family) ?? [] : []) take(f);
+      const fromData = out.length;
+      const ordered = [...new Set([...(family ? next.get(family) ?? [] : []), ...(next.get("*") ?? [])])];
+      const same = look ? ordered.filter((f) => lookOf(titleOf(f)) === look) : ordered;
+      const rest = look ? ordered.filter((f) => lookOf(titleOf(f)) !== look) : [];
+      const more = look ? byStock.filter((f) => !ordered.includes(f) && lookOf(titleOf(f)) === look) : [];
+      for (const f of [...same, ...more, ...rest]) take(f);
+      return { handles: out, basis: out.length > 0 && fromData === out.length ? "came_back" : "style" };
+  }
 }
 
 /** What customers who started with each family bought next, for the Outreach page. */

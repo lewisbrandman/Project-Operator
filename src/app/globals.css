@@ -52,7 +52,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .modules { display: flex; gap: 30px; align-items: baseline; padding: 28px 0 24px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 main { padding-top: 36px; }
 .module {
-  font-family: var(--font-display); font-size: clamp(36px, 3.5vw, 50px); line-height: 1; letter-spacing: -0.01em;
+  font-family: var(--font-display); font-size: clamp(32px, 3vw, 44px); line-height: 1; letter-spacing: 0;
   color: var(--text-3); transition: color 120ms ease;
 }
 .module:hover { color: var(--text); text-decoration: none; }
@@ -62,8 +62,8 @@ main { padding-top: 36px; }
 
 /* --- Typography ------------------------------------------------------------- */
 h1, h2, h3 { font-weight: 400; margin: 0; }
-.display { font-family: var(--font-display); font-size: 44px; line-height: 1.05; }
-.title { font-family: var(--font-display); font-size: 32px; line-height: 1.1; }
+.display { font-family: var(--font-display); font-size: 40px; line-height: 1.05; letter-spacing: 0.005em; }
+.title { font-family: var(--font-display); font-size: 29px; line-height: 1.1; letter-spacing: 0.005em; }
 .subtitle { color: var(--text-2); margin: 6px 0 0; max-width: 72ch; }
 .label { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-2); }
 .muted { color: var(--text-2); }
@@ -75,7 +75,7 @@ h1, h2, h3 { font-weight: 400; margin: 0; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
 .tiles.three { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
 .tile { background: var(--surface); border-radius: var(--radius); padding: 20px 22px; }
-.tile .value { font-family: var(--font-display); font-size: 44px; line-height: 1.1; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.tile .value { font-family: var(--font-display); font-size: 40px; line-height: 1.1; margin-top: 8px; font-variant-numeric: tabular-nums; }
 .tile .delta { font-size: 13px; color: var(--text-2); margin-top: 4px; }
 .delta.up { color: var(--good); }
 .delta.down { color: var(--bad); }
@@ -432,6 +432,7 @@ label.field.checkbox { display: flex; align-items: center; gap: 8px; align-self:
 .topbar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .brand-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-3); flex: none; }
 .brand-mark { display: inline-flex; align-items: center; color: var(--text); font-size: 14px; font-weight: 600; }
+.brand-mark img, .brand-logo img { filter: brightness(0) invert(1); }
 .brand-mark img { height: 30px; width: auto; max-width: 140px; display: block; }
 .brand-cell { display: flex; align-items: center; gap: 12px; }
 .brand-logo { width: 32px; height: 32px; border-radius: 8px; background: var(--raised); display: inline-grid; place-items: center; flex: none; overflow: hidden; color: var(--text-2); font-weight: 600; }
@@ -441,3 +442,17 @@ label.field.checkbox { display: flex; align-items: center; gap: 8px; align-self:
 .brand-settings { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 20px 22px; }
 .brand-settings-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; flex-wrap: wrap; }
 .brand-settings input[type="file"] { font-size: 13px; color: var(--text-2); max-width: 260px; }
+
+/* Follow-up: who it's from */
+.sender-form { display: grid; gap: 16px; }
+.sender-form .row { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sender-form .row.wide { grid-template-columns: minmax(0, 1fr); }
+.sender-form .row.small { grid-template-columns: 140px 160px 1fr auto; align-items: end; }
+.sender-form input:not([type="checkbox"]), .sender-form select { width: 100%; }
+.sender-form label.field.checkbox { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; }
+.sender-form label.field.checkbox input { width: 18px; height: 18px; accent-color: #ffffff; }
+@media (max-width: 720px) { .sender-form .row, .sender-form .row.small { grid-template-columns: minmax(0, 1fr); } }
+a.email-pick { color: inherit; text-decoration: none; }
+a.email-pick:hover .email-pick-title { text-decoration: underline; }
+.email-pick-cta { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 600; text-decoration: underline; }
+.email-ps { color: #555; font-size: 13px; margin-top: 14px; }

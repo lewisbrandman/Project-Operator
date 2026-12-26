@@ -4,7 +4,7 @@ import { fmt1, fmtInt, fmtPct } from "@/lib/format";
 import { HOLDOUT_PCT, KEEP_DAYS, sitePatterns } from "@/lib/marketing/visits";
 import { MarketingViews } from "../MarketingViews";
 
-export const metadata = { title: "Shoppers on the site" };
+export const metadata = { title: "Shoppers on the Site" };
 
 const pct1 = (v: number) => `${(v * 100).toFixed(1)}%`;
 const times = (v: number) => `×${v >= 10 ? v.toFixed(1) : v.toFixed(2)}`;
@@ -20,7 +20,7 @@ export default async function ShoppersPage() {
   const header = (
     <div className="section-head">
       <div>
-        <h1 className="display">Shoppers on the site</h1>
+        <h1 className="display">Shoppers on the Site</h1>
       </div>
       <MarketingViews on="shoppers" />
     </div>

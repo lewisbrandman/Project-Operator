@@ -1,10 +1,10 @@
 import Link from "next/link";
 
 const VIEWS = [
-  { id: "base", href: "/marketing", label: "Customer base" },
-  { id: "follow_up", href: "/marketing/follow-up", label: "Follow-up email" },
+  { id: "base", href: "/marketing", label: "Customer Base" },
+  { id: "follow_up", href: "/marketing/follow-up", label: "Follow-Up Email" },
   { id: "outreach", href: "/marketing/outreach", label: "Outreach" },
-  { id: "shoppers", href: "/marketing/shoppers", label: "Shoppers on the site" },
+  { id: "shoppers", href: "/marketing/shoppers", label: "Shoppers on the Site" },
 ] as const;
 
 /**
