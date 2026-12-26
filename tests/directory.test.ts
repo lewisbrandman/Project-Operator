@@ -75,3 +75,11 @@ describe("supplier and capital directory", () => {
     expect(calls.some((c) => /capital_sources/.test(c.sql))).toBe(false);
   });
 });
+
+describe("supplier kinds", () => {
+  it("takes brands and distributors, and calls anything else a factory", () => {
+    expect(parseSupplier({ ...RESEARCH, kind: "brand" })!.kind).toBe("brand");
+    expect(parseSupplier({ ...RESEARCH, kind: "distributor" })!.kind).toBe("distributor");
+    expect(parseSupplier({ ...RESEARCH, kind: "spaceship" })!.kind).toBe("factory");
+  });
+});

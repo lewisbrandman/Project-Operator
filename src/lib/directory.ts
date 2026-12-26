@@ -1,7 +1,7 @@
 import { query, queryOne, type Queryable } from "./db";
 import { cleanTags, isForTag, isMakesTag, suits } from "./tags";
 
-export const SUPPLIER_KINDS = { factory: "Factory", mill: "Mill", agent: "Agent", trims: "Trims" } as const;
+export const SUPPLIER_KINDS = { factory: "Factory", mill: "Mill", agent: "Agent", trims: "Trims", brand: "Brand", distributor: "Distributor" } as const;
 export const CAPITAL_KINDS = {
   bank_corporate: "Corporate banking",
   bank_abl: "Bank ABL",
