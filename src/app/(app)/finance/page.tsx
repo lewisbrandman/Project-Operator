@@ -9,6 +9,8 @@ import { categoryMoney, loadFinancePolicy, periodByChannel, supplierPayments } f
 import { loadScenario } from "@/lib/scenarios/load";
 import { runCases } from "@/lib/scenarios/model";
 import { saveCapitalRules, saveFinanceRules } from "./actions";
+import { lendersFor } from "@/lib/directory";
+import { Lenders } from "./Lenders";
 
 export const metadata = { title: "Finance" };
 
@@ -33,6 +35,8 @@ const CAPITAL_FIELDS: [keyof CapitalSettings, string, number][] = [
   ["receivableDays", "Wholesale accounts pay in, days", 1],
   ["extraSupplierDays", "Extra days asked of suppliers", 1],
   ["marketingMonthly", "Marketing spend a month, $", 100],
+  ["cashOnHand", "Cash on hand for stock, $", 1000],
+  ["cashYield", "What that cash earns, % a year", 0.05],
 ];
 /** Gross margin a year per dollar of stock at cost; below this reads as weak. */
 const hurdle = 2;
@@ -46,7 +50,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const weeks = PERIODS.includes(Number(sp.weeks)) ? Number(sp.weeks) : 4;
   const policy = await loadFinancePolicy(session.brandId);
   const capital = await loadCapitalSettings(session.brandId);
-  const [channels, categories, payments, scenario, tied, bySupplier, value] = await Promise.all([
+  const [channels, categories, payments, scenario, tied, bySupplier, value, lenders] = await Promise.all([
     periodByChannel(session.brandId, weeks),
     categoryMoney(session.brandId, policy),
     supplierPayments(session.brandId),
@@ -54,6 +58,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     capitalTiedUp(session.brandId, capital.receivableDays),
     cogsBySupplier(session.brandId, weeks),
     valueAdded(session.brandId),
+    lendersFor(session.brandId),
   ]);
   // Open to buy follows the base case everyone has agreed, so it looks ahead rather than repeating the last four weeks.
   const cases = runCases(scenario.input, scenario.assumptions);
@@ -84,7 +89,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const abl = options.find((o) => o.id === "abl");
   const mix = cheapestMix(options, peak);
   // The line item: lenders only, ABL first; new supplier terms and equity are options, not today's cost.
-  const capitalCost = (cheapestMix(options.filter((o) => o.id !== "supplier_terms" && o.id !== "equity"), tiedNow).cost * weeks) / 52;
+  const capitalCost = (cheapestMix(options.filter((o) => o.id !== "supplier_terms" && o.id !== "equity" && o.id !== "own_cash"), tiedNow).cost * weeks) / 52;
+  const cashCovers = capital.cashOnHand > 0 && capital.cashOnHand >= peak;
   const marketing = (capital.marketingMonthly * 12 * weeks) / 52;
   const fromOperator = {
     suppliers: (value.suppliers.saved * weeks) / 52,
@@ -381,6 +387,11 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           </div>
         </div>
 
+        {cashCovers && (
+          <div className="notice good" style={{ marginTop: 16 }}>
+            <strong>No borrowing needed.</strong> Your {fmtMoneyShort(capital.cashOnHand)} in cash covers the {fmtMoneyShort(peak)} peak.
+          </div>
+        )}
         <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
           <div className="panel table-wrap">
             <table>
@@ -407,9 +418,22 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                     </td>
                   </tr>
                 ))}
+                {capital.cashOnHand <= 0 && (
+                  <tr>
+                    <td>
+                      <strong>Your own cash</strong>
+                      <div className="reason">No borrowing · for brands with enough free cash</div>
+                    </td>
+                    <td className="right muted">—</td>
+                    <td className="right" colSpan={2}>
+                      <a href="#capital-rules">Add your cash</a>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
+          <Lenders lenders={lenders.list} country={lenders.country} />
           <div className="panel table-wrap">
             <table>
               <thead>

@@ -32,7 +32,7 @@ export async function saveCapitalRules(formData: FormData) {
     const raw = formData.get(key);
     if (raw === null || raw === "") continue;
     const v = Number(raw);
-    if (Number.isFinite(v) && v >= 0) next[key] = Math.min(v, key === "ablLimit" || key === "marketingMonthly" ? 1e12 : 1000);
+    if (Number.isFinite(v) && v >= 0) next[key] = Math.min(v, key === "ablLimit" || key === "marketingMonthly" || key === "cashOnHand" ? 1e12 : 1000);
   }
   await saveCapitalSettings(session.brandId, next);
   await audit({ brandId: session.brandId, actor: session.userId, action: "finance.capital.updated", details: { capital: next } });

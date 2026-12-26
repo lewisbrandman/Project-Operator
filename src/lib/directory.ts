@@ -109,6 +109,21 @@ export async function capitalSources(tags: string[], db?: Queryable): Promise<Ca
     .filter((c) => suits(c, tags));
 }
 
+/** The order lenders are listed in: banks first, then the rest by how a brand usually reaches for them. */
+const KIND_ORDER = ["bank_corporate", "bank_abl", "nonbank_abl", "private_credit", "inventory_finance", "revenue_based", "factoring", "supply_chain_finance", "trade_finance", "government", "venture_debt", "equity"];
+
+/**
+ * Who can lend to a brand: checked capital sources that suit its tags and work in its
+ * home country (a Canadian brand sees the Canadian banks; a US brand the US ones).
+ */
+export async function lendersFor(brandId: string, db?: Queryable): Promise<{ list: CapitalSource[]; country: string | null }> {
+  const { tags, country } = await brandProfile(brandId, db);
+  const list = (await capitalSources(tags, db))
+    .filter((c) => !country || !c.regions.length || c.regions.includes(country))
+    .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name));
+  return { list, country };
+}
+
 // --- Loading the research files --------------------------------------------
 
 export const slugify = (...parts: (string | null | undefined)[]) =>

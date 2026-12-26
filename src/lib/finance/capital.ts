@@ -37,6 +37,10 @@ export type CapitalSettings = {
   extraSupplierDays: number;
   /** Marketing spend a month, all channels; 0 means not entered. */
   marketingMonthly: number;
+  /** Cash the brand can put into stock without borrowing; 0 means not entered. Private to the brand. */
+  cashOnHand: number;
+  /** What that cash earns where it sits, percent a year: what funding stock from it gives up. */
+  cashYield: number;
 };
 
 export const DEFAULT_CAPITAL: CapitalSettings = {
@@ -54,6 +58,8 @@ export const DEFAULT_CAPITAL: CapitalSettings = {
   receivableDays: 45,
   extraSupplierDays: 30,
   marketingMonthly: 0,
+  cashOnHand: 0,
+  cashYield: 4,
 };
 
 export async function loadCapitalSettings(brandId: string, db?: Queryable): Promise<CapitalSettings> {
@@ -140,6 +146,9 @@ export function fundingOptions(
     opt("private_credit", "Private credit term loan", c.sofr + c.privateCreditSpread, null, `SOFR + ${c.privateCreditSpread}% · sized on earnings`),
     opt("revenue_based", "Revenue-based or inventory financing", c.revenueBasedRate, null, "Repaid from sales · often 15 to 45% a year"),
     opt("equity", "Private equity or a minority investor", c.equityCost, null, "No interest · costs ownership · illustrative rate"),
+    ...(c.cashOnHand > 0
+      ? [opt("own_cash", "Your own cash", c.cashYield, c.cashOnHand, `No borrowing · gives up the ${c.cashYield}% it earns now`)]
+      : []),
   ].sort((a, b) => a.rate - b.rate);
 }
 

@@ -8,5 +8,3 @@ alter table directory_suppliers add column if not exists customers text[] not nu
 alter table directory_suppliers add column if not exists scale text;
 alter table capital_sources add column if not exists why text;
 
--- Cash on hand, entered by the brand on Finance, for the no-borrowing case. Private to the brand.
-alter table brands add column if not exists cash_on_hand numeric;

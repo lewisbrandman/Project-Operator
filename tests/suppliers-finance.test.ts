@@ -73,4 +73,17 @@ describe("capital", () => {
     expect(a2.capacity).toBeCloseTo(480_000, 0);
     expect(a2.cost).toBeCloseTo(300_000 * 0.06 + 400_000 * 0.005, 0);
   });
+
+  it("lets a brand with enough free cash fund the peak without borrowing", async () => {
+    const { DEFAULT_CAPITAL, cheapestMix, fundingOptions } = await import("@/lib/finance/capital");
+    const tied = { inventory: 800_000, receivables: 100_000, annualCogs: 0 };
+    expect(fundingOptions(DEFAULT_CAPITAL, tied, 600_000).some((o) => o.id === "own_cash")).toBe(false);
+    const c = { ...DEFAULT_CAPITAL, sofr: 4, ablSpread: 2, extraSupplierDays: 0, cashOnHand: 1_000_000, cashYield: 3.5 };
+    const options = fundingOptions(c, tied, 600_000);
+    const cash = options.find((o) => o.id === "own_cash")!;
+    expect(cash).toMatchObject({ rate: 3.5, capacity: 1_000_000, funds: 600_000 });
+    const mix = cheapestMix(options.filter((o) => o.id !== "supplier_terms"), 600_000);
+    expect(mix.parts.map((p) => p.id)).toEqual(["own_cash"]);
+    expect(mix.cost).toBeCloseTo(600_000 * 0.035, 0);
+  });
 });
