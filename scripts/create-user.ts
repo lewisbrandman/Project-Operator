@@ -22,7 +22,8 @@ async function main() {
   const password = arg("password") ?? randomToken(12);
 
   const brand =
-    (await queryOne<{ id: string }>(`select id from brands where name = $1 order by created_at limit 1`, [brandName])) ??
+    // Never the demo brand: a real brand with the same name gets its own record.
+    (await queryOne<{ id: string }>(`select id from brands where name = $1 and not is_demo order by created_at limit 1`, [brandName])) ??
     (await queryOne<{ id: string }>(`insert into brands (name) values ($1) returning id`, [brandName]));
   const user = await queryOne<{ id: string }>(
     `insert into users (email, name, password_hash) values ($1, $2, $3)

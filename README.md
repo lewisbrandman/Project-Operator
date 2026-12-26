@@ -2,7 +2,7 @@
 
 The operating platform for fashion brands on Shopify. One website where the people who run the business plan, allocate and merchandise. Shopify stays the record of transactions.
 
-It has six tabs: Trading, Allocation, Merchandising, Suppliers, Finance and Marketing. The [product plan](https://claude.ai/artifact/LPkrg92WZ3JaRc8szDvTt9) describes where it goes next.
+It has six tabs: Hub, Marketing, Merchandising, Allocation, Finance and Suppliers. **Start with [HANDOFF.md](HANDOFF.md)**: what is built, how it runs, the owner's standing preferences and what is still open.
 
 - **Shopify connection.** OAuth install with expiring offline tokens, encrypted at rest. A bulk sync of locations, products, variants, stock in four states, and a year of online and POS orders. Webhooks for uninstall, bulk completion and stock changes, plus a nightly catch-up sync.
 - **Trading view.** Last week's net sales by channel, category cover and sell-through, and best sellers with cover status.

@@ -15,9 +15,6 @@ const schema = z.object({
     .string()
     .default("read_products,read_inventory,read_locations,read_orders,read_all_orders,write_inventory,write_inventory_transfers,write_pixels,read_customer_events,read_customers"),
   CRON_SECRET: z.string().optional(),
-  /** Sign in with Google: an OAuth web client from the Google Auth Platform. */
-  GOOGLE_CLIENT_ID: z.string().optional(),
-  GOOGLE_CLIENT_SECRET: z.string().optional(),
   /** Operator's own team, comma separated: they see every brand. */
   OPERATOR_STAFF_EMAILS: z.string().default(""),
   /**

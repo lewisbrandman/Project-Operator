@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { query, queryOne } from "./db";
 import { hashPassword, randomToken, sha256Hex, verifyPassword } from "./crypto";
-import { isStaffEmail } from "./google";
+import { env } from "./env";
 import { daysBehind, keepDemoCurrent } from "./demo-clock";
 import { clearScenarioCache } from "./scenarios/load";
 
@@ -21,36 +21,24 @@ export type Session = {
   role: "owner" | "admin" | "member";
 };
 
-/** Checks an email and password. Returns the user and their first brand, or null. */
-export async function authenticate(email: string, password: string) {
-  const user = await queryOne<{ id: string; password_hash: string }>(
-    `select id, password_hash from users where email = $1`,
-    [email.trim().toLowerCase()],
-  );
-  if (!user || !(await verifyPassword(password, user.password_hash))) return null;
-  const membership = await queryOne<{ brand_id: string }>(
-    `select brand_id from memberships where user_id = $1 order by brand_id limit 1`,
-    [user.id],
-  );
-  if (!membership) return null;
-  return { userId: user.id, brandId: membership.brand_id };
+/** True for Operator's own team (OPERATOR_STAFF_EMAILS): they see every brand. */
+export function isStaffEmail(email: string) {
+  return env()
+    .OPERATOR_STAFF_EMAILS.split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(email.trim().toLowerCase());
 }
 
 /**
- * Google sign-in: the user with this verified email and their first brand.
- * Operator's own team (OPERATOR_STAFF_EMAILS) get a user on first sign-in and
- * access to every brand; anyone else needs a user already.
+ * Checks an email and password. Returns the user and their first brand, or null.
+ * Operator's own team are marked staff and given every brand as they sign in.
  */
-export async function signInWithEmail(email: string): Promise<{ userId: string; brandId: string; staff: boolean } | null> {
-  const staff = isStaffEmail(email);
-  let user = await queryOne<{ id: string }>(`select id from users where email = $1`, [email]);
-  if (!user && staff) {
-    user = await queryOne<{ id: string }>(
-      `insert into users (email, name, password_hash, is_staff) values ($1, $2, $3, true) returning id`,
-      [email, email.split("@")[0], await hashPassword(randomToken(24))],
-    );
-  }
-  if (!user) return null;
+export async function authenticate(email: string, password: string): Promise<{ userId: string; brandId: string; staff: boolean } | null> {
+  const address = email.trim().toLowerCase();
+  const user = await queryOne<{ id: string; password_hash: string }>(`select id, password_hash from users where email = $1`, [address]);
+  if (!user || !(await verifyPassword(password, user.password_hash))) return null;
+  const staff = isStaffEmail(address);
   if (staff) {
     await query(`update users set is_staff = true where id = $1`, [user.id]);
     await query(`insert into memberships (user_id, brand_id, role) select $1, id, 'admin' from brands on conflict (user_id, brand_id) do nothing`, [user.id]);
@@ -59,7 +47,8 @@ export async function signInWithEmail(email: string): Promise<{ userId: string; 
     `select m.brand_id from memberships m join brands b on b.id = m.brand_id where m.user_id = $1 order by b.is_demo, b.created_at limit 1`,
     [user.id],
   );
-  return membership ? { userId: user.id, brandId: membership.brand_id, staff } : null;
+  if (!membership) return null;
+  return { userId: user.id, brandId: membership.brand_id, staff };
 }
 
 export async function createSession(userId: string, brandId: string) {
