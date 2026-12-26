@@ -255,8 +255,8 @@ export const boldColour = (color: string | null) => !!color && !NEUTRAL_COLOUR.t
  */
 export async function secondOrderCatalog(brandId: string, db?: Queryable) {
   const [picks, stock] = await Promise.all([
-    query<{ family: string; next_family: string; lift: string | null; customers: number }>(
-      `select family, next_family, lift, customers from second_order_picks where brand_id = $1 order by family, rank`,
+    query<{ family: string; next_family: string; lift: string | null; customers: number; share: string }>(
+      `select family, next_family, lift, customers, share from second_order_picks where brand_id = $1 order by family, rank`,
       [brandId],
       db,
     ),
@@ -274,7 +274,9 @@ export async function secondOrderCatalog(brandId: string, db?: Queryable) {
   ]);
   const next = new Map<string, string[]>();
   const pairedWith = new Map<string, string[]>();
+  const buyersOf = new Map<string, number>();
   for (const p of picks) {
+    if (p.family !== "*" && Number(p.share) > 0 && !buyersOf.has(p.family)) buyersOf.set(p.family, Math.round(p.customers / Number(p.share)));
     next.set(p.family, [...(next.get(p.family) ?? []), p.next_family]);
     if (p.family !== "*" && p.next_family !== p.family && Number(p.lift ?? 0) >= CROSS_SELL.minLift && p.customers >= CROSS_SELL.minCustomers)
       pairedWith.set(p.family, [...(pairedWith.get(p.family) ?? []), p.next_family]);
@@ -314,7 +316,8 @@ export async function secondOrderCatalog(brandId: string, db?: Queryable) {
     },
   };
 
-  function picksDetail(family: string | null, size: string | null, count = 3): { handles: string[]; basis: "came_back" | "style" } {
+  /** `buyers`: how many who started with this family came back for a second order, the base of the cross-sell read. */
+  function picksDetail(family: string | null, size: string | null, count = 3): { handles: string[]; basis: "came_back" | "style"; buyers: number | null } {
       const look = family ? lookOf(titleOf(family)) : null;
       const handleOf = (f: string) => {
         const options = (size ? bySize.get(`${f}|${size}`) : anySize.get(f)) ?? [];
@@ -334,7 +337,8 @@ export async function secondOrderCatalog(brandId: string, db?: Queryable) {
       const rest = look ? ordered.filter((f) => lookOf(titleOf(f)) !== look) : [];
       const more = look ? byStock.filter((f) => !ordered.includes(f) && lookOf(titleOf(f)) === look) : [];
       for (const f of [...same, ...more, ...rest]) take(f);
-      return { handles: out, basis: out.length > 0 && fromData === out.length ? "came_back" : "style" };
+      const basis = out.length > 0 && fromData === out.length ? "came_back" : "style";
+      return { handles: out, basis, buyers: basis === "came_back" && family ? (buyersOf.get(family) ?? null) : null };
   }
 }
 

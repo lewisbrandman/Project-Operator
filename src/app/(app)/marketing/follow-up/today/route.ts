@@ -19,7 +19,7 @@ export async function GET() {
   for (const d of due) {
     if (d.heldBack) continue;
     const picks = d.picks.map((h) => cards.get(h)).filter((c) => !!c);
-    emails.set(d.ref, writeFollowUp(settings, brand, { style: d.style ?? "last order", days: d.days, message: d.message, look: d.look, size: d.size, basis: d.basis }, picks));
+    emails.set(d.ref, writeFollowUp(settings, brand, { style: d.style ?? "last order", days: d.days, message: d.message, look: d.look, size: d.size, basis: d.basis, buyers: d.buyers }, picks));
   }
   await audit({ brandId: session.brandId, actor: session.userId, action: "marketing.follow_up.downloaded", details: { customers: due.length } });
   // The download is the send: who was written to and who was held back, so the difference can be measured.

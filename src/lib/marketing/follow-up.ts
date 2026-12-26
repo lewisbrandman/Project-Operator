@@ -21,6 +21,8 @@ export type FollowUpSettings = {
   /** How long a piece lasts, for the line about how much wear it has left. */
   lifeYears: number;
   joke: boolean;
+  /** A line the sender writes about themselves, e.g. "Mine's the burgundy one." Optional. */
+  aboutMe: string;
 };
 
 export const DEFAULT_FOLLOW_UP: FollowUpSettings = {
@@ -31,6 +33,7 @@ export const DEFAULT_FOLLOW_UP: FollowUpSettings = {
   picks: 2,
   lifeYears: 10,
   joke: true,
+  aboutMe: "",
 };
 
 export const FIRST_NAME = "{{ first_name }}";
@@ -89,6 +92,8 @@ export type Bought = {
   size: string | null;
   /** "came_back": every pick is what buyers of this style went on to buy. */
   basis: "came_back" | "style";
+  /** How many buyers of the style came back, when basis is "came_back". */
+  buyers?: number | null;
 };
 
 const GENERIC_FIRST = /^(classic|essential|basic|the|mens|men's|womens|women's|relaxed|slim|oversized|original|signature|core|everyday|new)$/i;
@@ -111,67 +116,47 @@ export function careTip(style: string) {
 
 /**
  * The note one customer gets, from someone on the brand's merchandising team.
- * Each line has one job: thanks them by what they chose and who that makes
- * them; tells them why these picks (what buyers of the same style came back
- * for, from someone whose job is watching that); shows two in their size;
- * leaves them free to say no and gives them a person to answer; ends on the
- * wear-left joke with a care tip. No discount, ever.
+ * Short and plain, like a person wrote it, built on three simple findings:
+ * people appreciate being reached out to far more than we expect (Liu et al.,
+ * 2022); a specific thank-you lands better than we expect (Kumar & Epley,
+ * 2018); asking a question makes people like you more (Huang et al., 2017,
+ * Harvard). So: thank them for the piece, ask how it's going, show two things
+ * that go with it. No discount, no pitch.
  */
 export function writeFollowUp(s: FollowUpSettings, brandName: string, bought: Bought, picks: PickCard[]): FollowUpEmail {
   const name = s.senderName.trim() || "Your name";
   const title = s.senderTitle.trim() || "Merchandising";
   const short = shortName(bought.style);
   const n = picks.length;
-  const both = n === 1 ? "It's" : n === 2 ? "Both are" : "All three are";
-  const these = n === 1 ? "this one is" : `these ${WORDS[n] ?? n} are`;
-  const sizeLine = `${both}${bought.message === 2 ? " still" : ""} in stock in your size${bought.size && !/^(one size|os)$/i.test(bought.size) ? `, ${bought.size}` : ""}.`;
-  const why =
-    bought.basis === "came_back"
-      ? `Of everyone who chose the ${short}, ${these} what they came back for.`
-      : `I picked ${n === 1 ? "this one" : `these ${WORDS[n] ?? n}`} for the same eye that chose the ${short}.`;
-  const identity =
-    bought.look === "bold" ? "Not a quiet choice. We love that." : "It's the one people keep for years, and we hope you do too.";
+  const these = n === 1 ? "this one" : `these ${WORDS[n] ?? n}`;
+  const inSize = `${n === 1 ? "It's" : n === 2 ? "Both are" : "All are"}${bought.message === 2 ? " still" : ""} in your size.`;
+  const about = s.aboutMe.trim().replace(/([^.!?])$/, "$1.");
   const wear = wearLeft(bought.days, s.lifeYears);
   const wearText = `${wear.years ? `${plural(wear.years, "year")} and ` : ""}${plural(wear.days, "day")}`;
-
-  const auto =
-    bought.message === 2
-      ? `Still thinking of you (and your ${short})`
-      : bought.basis === "came_back"
-        ? `What ${short} owners buy next`
-        : `Picked for a ${short} owner`;
+  const auto = bought.message === 2 ? `Checking in on the ${short}` : `How's the ${short}?`;
   const subject = (s.subject.trim() || auto)
     .replace(/\{short\}/g, short)
     .replace(/\{style\}/g, bought.style)
     .replace(/\{days\}/g, String(bought.days));
+  const picksLine =
+    bought.basis === "came_back" ? `People who bought the ${short} tend to come back for ${these}. ${inSize}` : `I think ${these} would go well with it. ${inSize}`;
 
-  const paragraphs =
-    bought.message === 2
-      ? [`It's been ${plural(bought.days, "day")} since you took home the ${bought.style}. I'll keep this short.`, `${why} ${sizeLine}`]
-      : [
-          `It's been ${plural(bought.days, "day")} since you took home the ${bought.style}, and we wanted to say thank you properly. ${identity}`,
-          `I'm on the merchandising team, so I spend my days watching what people wear together. ${why} ${sizeLine}`,
-        ];
-  const neither = n === 1 ? "If it isn't you" : n === 2 ? "If neither feels like you" : "If none of them feels like you";
-  const closing =
-    bought.message === 2
-      ? [`${neither}, reply and tell me what you'd wear instead. I read every one.`, "Thank you for wearing us."]
-      : [`No pressure at all. ${neither}, reply and tell me what does. It comes straight to me, and I read every one.`, "Thank you for wearing us."];
-  const ps =
-    bought.message === 1 && s.joke && (wear.years > 0 || wear.days > 0)
-      ? `P.S. By our count your ${short} has ${wearText} of wear left. ${careTip(bought.style)} It could use some company, though.`
-      : null;
+  const base = { from: `${name}, ${brandName}`, fromEmail: s.senderEmail.trim(), subject, greeting: `Hi ${FIRST_NAME},`, picks, signoff: [name, `${title}, ${brandName}`] };
+  if (bought.message === 2) {
+    return {
+      ...base,
+      preview: "Still going strong?",
+      paragraphs: [`It's been ${plural(bought.days, "day")} since you picked up the ${short}. Still going strong?`, picksLine],
+      closing: [],
+      ps: null,
+    };
+  }
   return {
-    from: `${name}, ${brandName}`,
-    fromEmail: s.senderEmail.trim(),
-    subject,
-    preview: bought.message === 2 ? `Two picks, then I'll leave you be.` : `A note from our merchandising team, just for you.`,
-    greeting: `Hi ${FIRST_NAME},`,
-    paragraphs,
-    picks,
-    closing,
-    signoff: [name, `${title}, ${brandName}`],
-    ps,
+    ...base,
+    preview: "Quick question.",
+    paragraphs: [`Thanks for picking up the ${short} ${plural(bought.days, "day")} ago. How's it wearing?${about ? ` ${about}` : ""}`, picksLine],
+    closing: [],
+    ps: s.joke && (wear.years > 0 || wear.days > 0) ? `P.S. By our count it has ${wearText} left in it. ${careTip(bought.style)}` : null,
   };
 }
 
@@ -187,6 +172,7 @@ export type FollowUp = {
   size: string | null;
   picks: string[];
   basis: "came_back" | "style";
+  buyers: number | null;
   heldBack: boolean;
   value: number;
 };
@@ -231,6 +217,7 @@ export async function followUpsDue(brandId: string, from = new Date(), span = 1,
       size: r.first_size,
       picks: chosen.handles,
       basis: chosen.basis,
+      buyers: chosen.buyers,
       heldBack: inHoldout(LIST, r.customer_ref, LISTS.second_order.holdoutPct),
       value: Number(r.value_52w),
     });

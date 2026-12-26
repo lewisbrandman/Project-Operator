@@ -21,6 +21,7 @@ export async function saveFollowUp(formData: FormData) {
     picks: formData.get("picks") === "3" ? 3 : 2,
     lifeYears: Number.isFinite(life) ? Math.min(30, Math.max(1, Math.round(life))) : current.lifeYears,
     joke: formData.get("joke") === "on",
+    aboutMe: text("aboutMe", 140),
   };
   await saveFollowUpSettings(session.brandId, session.userId, next);
   await audit({ brandId: session.brandId, actor: session.userId, action: "marketing.follow_up.updated", details: { ...next } });

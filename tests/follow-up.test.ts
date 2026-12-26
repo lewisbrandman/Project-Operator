@@ -22,38 +22,35 @@ describe("follow-up email", () => {
     expect(careTip("Lenny Johnny Collar Sweater")).toMatch(/Fold it/);
   });
 
-  it("writes the note from the merchandising team, with what buyers of the style came back for", () => {
+  it("writes a short, plain note: thanks, a question, two picks", () => {
     const s = { ...DEFAULT_FOLLOW_UP, senderName: "Alex Chen", senderEmail: "alex@example.com" };
     const e = writeFollowUp(s, "Psycho Bunny", ANGUS, PICKS);
-    expect(e.subject).toBe("What Angus owners buy next");
+    expect(e.subject).toBe("How's the Angus?");
     expect(e.greeting).toBe("Hi {{ first_name }},");
-    expect(e.paragraphs[0]).toBe(
-      "It's been 34 days since you took home the Angus All Over Flocked Tee, and we wanted to say thank you properly. Not a quiet choice. We love that.",
-    );
-    expect(e.paragraphs[1]).toContain("Of everyone who chose the Angus, these two are what they came back for. Both are in stock in your size, M.");
-    expect(e.closing[0]).toMatch(/^No pressure at all\. If neither feels like you/);
-    expect(e.closing[1]).toBe("Thank you for wearing us.");
+    expect(e.paragraphs).toEqual(["Thanks for picking up the Angus 34 days ago. How's it wearing?", "People who bought the Angus tend to come back for these two. Both are in your size."]);
+    expect(e.closing).toEqual([]);
     expect(e.signoff).toEqual(["Alex Chen", "Merchandising, Psycho Bunny"]);
-    expect(e.ps).toBe("P.S. By our count your Angus has 9 years and 331 days of wear left. Wash it inside out and skip the dryer, and it'll beat that. It could use some company, though.");
+    expect(e.ps).toBe("P.S. By our count it has 9 years and 331 days left in it. Wash it inside out and skip the dryer, and it'll beat that.");
     expect(e.from).toBe("Alex Chen, Psycho Bunny");
   });
 
-  it("says the picks match their look when buyers of the style are too few, and keeps the second note short", () => {
-    const style = writeFollowUp(DEFAULT_FOLLOW_UP, "Psycho Bunny", { ...ANGUS, basis: "style", look: "classic", style: "Classic Pique Polo" }, PICKS.slice(0, 1));
-    expect(style.subject).toBe("Picked for a Classic Pique Polo owner");
-    expect(style.paragraphs[0]).toContain("It's the one people keep for years");
-    expect(style.paragraphs[1]).toContain("I picked this one for the same eye that chose the Classic Pique Polo. It's in stock in your size, M.");
+  it("says less when the picks follow the look, keeps the second note to a check-in, and takes a set subject", () => {
+    const style = writeFollowUp(DEFAULT_FOLLOW_UP, "Psycho Bunny", { ...ANGUS, basis: "style", style: "Classic Pique Polo" }, PICKS.slice(0, 1));
+    expect(style.subject).toBe("How's the Classic Pique Polo?");
+    expect(style.paragraphs[1]).toBe("I think this one would go well with it. It's in your size.");
+    const mine = writeFollowUp({ ...DEFAULT_FOLLOW_UP, aboutMe: "Mine's the burgundy one" }, "Psycho Bunny", ANGUS, PICKS);
+    expect(mine.paragraphs[0]).toBe("Thanks for picking up the Angus 34 days ago. How's it wearing? Mine's the burgundy one.");
     const second = writeFollowUp({ ...DEFAULT_FOLLOW_UP, joke: false }, "Psycho Bunny", { ...ANGUS, days: 60, message: 2 }, PICKS);
-    expect(second.subject).toBe("Still thinking of you (and your Angus)");
-    expect(second.paragraphs[1]).toContain("Both are still in stock in your size, M.");
+    expect(second.subject).toBe("Checking in on the Angus");
+    expect(second.paragraphs).toEqual(["It's been 60 days since you picked up the Angus. Still going strong?", "People who bought the Angus tend to come back for these two. Both are still in your size."]);
     expect(second.ps).toBeNull();
     expect(writeFollowUp({ ...DEFAULT_FOLLOW_UP, subject: "For your {short}" }, "Psycho Bunny", ANGUS, PICKS).subject).toBe("For your Angus");
   });
 
   it("puts held-back customers in the file without a note, and links each pick", () => {
     const due = [
-      { ref: "gid://shopify/Customer/7", number: "7", firstOrderAt: new Date(), days: 34, message: 1 as const, style: "Angus All Over Flocked Tee", look: "bold" as const, size: "M", picks: ["olek-sweatshirt"], basis: "came_back" as const, heldBack: false, value: 100 },
-      { ref: "gid://shopify/Customer/8", number: "8", firstOrderAt: new Date(), days: 34, message: 1 as const, style: "Angus All Over Flocked Tee", look: "bold" as const, size: "L", picks: [], basis: "style" as const, heldBack: true, value: 90 },
+      { ref: "gid://shopify/Customer/7", number: "7", firstOrderAt: new Date(), days: 34, message: 1 as const, style: "Angus All Over Flocked Tee", look: "bold" as const, size: "M", picks: ["olek-sweatshirt"], basis: "came_back" as const, buyers: 1412, heldBack: false, value: 100 },
+      { ref: "gid://shopify/Customer/8", number: "8", firstOrderAt: new Date(), days: 34, message: 1 as const, style: "Angus All Over Flocked Tee", look: "bold" as const, size: "L", picks: [], basis: "style" as const, buyers: null, heldBack: true, value: 90 },
     ];
     const e = writeFollowUp(DEFAULT_FOLLOW_UP, "Psycho Bunny", ANGUS, PICKS.slice(0, 1));
     const csv = followUpCsv(due, new Map([["gid://shopify/Customer/7", e]]));

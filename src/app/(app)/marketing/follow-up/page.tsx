@@ -29,7 +29,7 @@ export default async function FollowUpPage() {
     ? writeFollowUp(
         settings,
         brand,
-        { style: sample.style ?? "last order", days: sample.days, message: sample.message, look: sample.look, size: sample.size, basis: sample.basis },
+        { style: sample.style ?? "last order", days: sample.days, message: sample.message, look: sample.look, size: sample.size, basis: sample.basis, buyers: sample.buyers },
         sample.picks.map((h) => cards.get(h)).filter((c) => !!c),
       )
     : null;
@@ -227,6 +227,12 @@ export default async function FollowUpPage() {
             <label className="field">
               <span className="label">Their email</span>
               <input type="email" name="senderEmail" defaultValue={settings.senderEmail} placeholder="replies come here" maxLength={200} />
+            </label>
+          </div>
+          <div className="row wide">
+            <label className="field">
+              <span className="label">A line about you (optional, in your words)</span>
+              <input type="text" name="aboutMe" defaultValue={settings.aboutMe} placeholder="Mine's the burgundy one." maxLength={140} />
             </label>
           </div>
           <div className="row wide">
